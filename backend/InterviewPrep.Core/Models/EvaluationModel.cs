@@ -1,0 +1,62 @@
+namespace InterviewPrep.Core.Models;
+
+/// <summary>
+/// Detailed evaluation result for a completed session.
+/// </summary>
+public class EvaluationModel
+{
+    public int EvaluationId { get; set; }
+    public int SessionId { get; set; }
+    public string SessionType { get; set; } = string.Empty;
+    public int DurationMinutes { get; set; }
+    public decimal? TechnicalScore { get; set; }
+    public decimal? GrammarScore { get; set; }
+    public decimal? CommunicationScore { get; set; }
+    public decimal? AnswerStructureScore { get; set; }
+    public decimal? PracticalScore { get; set; }
+    public decimal? OverallScore { get; set; }
+    public List<string> WeakTopics { get; set; } = new();
+    public List<string> StrongTopics { get; set; } = new();
+    public List<string> RecommendedTopics { get; set; } = new();
+    public string SummaryFeedback { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>
+    /// All questions and candidate answers with feedback for full interview review.
+    /// </summary>
+    public List<QuestionReviewModel> Questions { get; set; } = new();
+}
+
+/// <summary>
+/// Individual question and answer review details.
+/// </summary>
+public class QuestionReviewModel
+{
+    public int SessionQuestionId { get; set; }
+    public int QuestionOrder { get; set; }
+    public string QuestionText { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string DifficultyLevel { get; set; } = string.Empty;
+    public string QuestionType { get; set; } = string.Empty;
+    public string? CodeSnippet { get; set; }
+    public string? ExpectedOutput { get; set; }
+    public string? IdealAnswer { get; set; }
+    public bool IsFollowUp { get; set; }
+    public string? FollowUpText { get; set; }
+    public string? UserAnswer { get; set; }
+    public string? AIFeedback { get; set; }
+    public decimal? TechnicalScore { get; set; }
+    public decimal? CommunicationScore { get; set; }
+}
+
+/// <summary>
+/// Summary evaluation item used in history lists.
+/// </summary>
+public class EvaluationSummaryModel
+{
+    public int EvaluationId { get; set; }
+    public int SessionId { get; set; }
+    public string SessionType { get; set; } = string.Empty;
+    public decimal? OverallScore { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
