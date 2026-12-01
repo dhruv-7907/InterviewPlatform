@@ -15,6 +15,6 @@ public interface IQuestionRepository
     Task<bool> DeleteAsync(int questionId);
     Task<bool> UpdateStatusAsync(int questionId, string status);
     Task<IEnumerable<Question>> GetUnaskedQuestionsAsync(int sessionId, string? category, string difficultyLevel);
-    Task<Question?> GetNextQuestionForUserAsync(int userId, int currentSessionId, string? category, string difficultyLevel, string questionType);
+    Task<Question?> GetNextQuestionForUserAsync(int userId, int currentSessionId, IEnumerable<string>? categories, string difficultyLevel, string questionType);
     Task<int> BulkInsertAsync(IEnumerable<Question> questions);
 }

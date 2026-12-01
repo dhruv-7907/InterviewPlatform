@@ -165,20 +165,23 @@ public class QuestionRepository : IQuestionRepository
     public async Task<Question?> GetNextQuestionForUserAsync(
         int userId,
         int currentSessionId,
-        string? category,
+        IEnumerable<string>? categories,
         string difficultyLevel,
         string questionType)
     {
         using var conn = _context.CreateConnection();
+        var catList = categories?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+        bool filterCategories = catList != null && catList.Count > 0;
+        string catClause = filterCategories ? "AND q.Category IN @Categories" : "";
 
-        // 1. Try matching category, difficulty, questionType never asked to this user
-        const string sqlTier1 = @"
+        // 1. Try matching category list, difficulty, questionType never asked to this user
+        string sqlTier1 = $@"
             SELECT TOP 1 q.*
             FROM Questions q
             WHERE q.IsActive = 1
               AND q.QuestionType = @QuestionType
               AND q.DifficultyLevel = @DifficultyLevel
-              AND (@Category IS NULL OR q.Category = @Category)
+              {catClause}
               AND q.QuestionId NOT IN (
                   SELECT sq.QuestionId
                   FROM SessionQuestions sq
@@ -190,7 +193,7 @@ public class QuestionRepository : IQuestionRepository
         var question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier1, new
         {
             UserId = userId,
-            Category = category,
+            Categories = catList,
             DifficultyLevel = difficultyLevel,
             QuestionType = questionType
         });
@@ -198,12 +201,12 @@ public class QuestionRepository : IQuestionRepository
         if (question != null) return question;
 
         // 2. Try matching questionType across any difficulty never asked to this user
-        const string sqlTier2 = @"
+        string sqlTier2 = $@"
             SELECT TOP 1 q.*
             FROM Questions q
             WHERE q.IsActive = 1
               AND q.QuestionType = @QuestionType
-              AND (@Category IS NULL OR q.Category = @Category)
+              {catClause}
               AND q.QuestionId NOT IN (
                   SELECT sq.QuestionId
                   FROM SessionQuestions sq
@@ -215,18 +218,19 @@ public class QuestionRepository : IQuestionRepository
         question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier2, new
         {
             UserId = userId,
-            Category = category,
+            Categories = catList,
             QuestionType = questionType
         });
 
         if (question != null) return question;
 
         // 3. Fallback: if all user questions exhausted, pick unasked in current session
-        const string sqlTier3 = @"
+        string sqlTier3 = $@"
             SELECT TOP 1 q.*
             FROM Questions q
             WHERE q.IsActive = 1
               AND (@QuestionType IS NULL OR q.QuestionType = @QuestionType)
+              {catClause}
               AND q.QuestionId NOT IN (
                   SELECT sq.QuestionId FROM SessionQuestions sq WHERE sq.SessionId = @CurrentSessionId
               )
@@ -235,14 +239,18 @@ public class QuestionRepository : IQuestionRepository
         question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier3, new
         {
             CurrentSessionId = currentSessionId,
+            Categories = catList,
             QuestionType = questionType
         });
 
         if (question != null) return question;
 
-        // 4. Absolute fallback: any active question
-        const string sqlTier4 = "SELECT TOP 1 * FROM Questions WHERE IsActive = 1 ORDER BY NEWID()";
-        return await conn.QuerySingleOrDefaultAsync<Question>(sqlTier4);
+        // 4. Absolute fallback: any active question matching category or any
+        string sqlTier4 = filterCategories
+            ? "SELECT TOP 1 * FROM Questions WHERE IsActive = 1 AND Category IN @Categories ORDER BY NEWID()"
+            : "SELECT TOP 1 * FROM Questions WHERE IsActive = 1 ORDER BY NEWID()";
+
+        return await conn.QuerySingleOrDefaultAsync<Question>(sqlTier4, new { Categories = catList });
     }
 
     /// <inheritdoc />

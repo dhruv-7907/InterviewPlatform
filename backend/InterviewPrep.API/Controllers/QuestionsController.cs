@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using InterviewPrep.Core.Entities;
 using InterviewPrep.Core.Interfaces.Repositories;
+using InterviewPrep.Core.Interfaces.Services;
 using InterviewPrep.Core.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace InterviewPrep.API.Controllers;
 
 /// <summary>
-/// Manages the question bank (CRUD, filters, status updates, CSV import).
+/// Manages the question bank (CRUD, filters, status updates, CSV/PDF import).
 /// All endpoints require a valid JWT token.
 /// </summary>
 [ApiController]
@@ -17,11 +18,16 @@ namespace InterviewPrep.API.Controllers;
 public class QuestionsController : ControllerBase
 {
     private readonly IQuestionRepository _questionRepo;
+    private readonly IPdfParserService _pdfParserService;
     private readonly ILogger<QuestionsController> _logger;
 
-    public QuestionsController(IQuestionRepository questionRepo, ILogger<QuestionsController> logger)
+    public QuestionsController(
+        IQuestionRepository questionRepo,
+        IPdfParserService pdfParserService,
+        ILogger<QuestionsController> logger)
     {
         _questionRepo = questionRepo;
+        _pdfParserService = pdfParserService;
         _logger = logger;
     }
 
@@ -190,6 +196,70 @@ public class QuestionsController : ControllerBase
         _logger.LogInformation("CSV import: {Count} questions inserted.", count);
 
         return Ok(new { success = true, message = $"{count} questions imported successfully." });
+    }
+
+    /// <summary>
+    /// POST /api/questions/upload-pdf — extracts Q&amp;A pairs from uploaded PDF and saves to Question Bank.
+    /// </summary>
+    [HttpPost("upload-pdf")]
+    public async Task<IActionResult> UploadPdf(
+        IFormFile file,
+        [FromForm] string? defaultCategory = null,
+        [FromForm] string? defaultStatus = "InterviewMaPuchay")
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { success = false, message = "Please upload a valid PDF file." });
+
+        if (!file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { success = false, message = "Only PDF files (.pdf) are accepted." });
+
+        try
+        {
+            using var stream = file.OpenReadStream();
+            var parsedQuestions = await _pdfParserService.ParsePdfAsync(stream, defaultCategory, defaultStatus);
+
+            if (!parsedQuestions.Any())
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Could not extract any questions or answers from this PDF. Please verify the document text."
+                });
+            }
+
+            var entities = parsedQuestions.Select(m => new Question
+            {
+                QuestionText    = m.QuestionText,
+                Category        = m.Category,
+                DifficultyLevel = string.IsNullOrWhiteSpace(m.DifficultyLevel) ? "Medium" : m.DifficultyLevel,
+                PracticeStatus  = string.IsNullOrWhiteSpace(m.PracticeStatus) ? "InterviewMaPuchay" : m.PracticeStatus,
+                QuestionType    = string.IsNullOrWhiteSpace(m.QuestionType) ? "Theory" : m.QuestionType,
+                CodeSnippet     = m.CodeSnippet,
+                ExpectedOutput  = m.ExpectedOutput,
+                IdealAnswer     = m.IdealAnswer,
+                Tags            = string.IsNullOrWhiteSpace(m.Tags) ? "PDFImport" : $"{m.Tags},PDFImport"
+            }).ToList();
+
+            var count = await _questionRepo.BulkInsertAsync(entities);
+            _logger.LogInformation("PDF Import: {Count} questions successfully extracted and saved.", count);
+
+            return Ok(new
+            {
+                success = true,
+                count,
+                message = $"Successfully extracted and added {count} questions & answers from '{file.FileName}'!",
+                data = parsedQuestions
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing PDF upload: {FileName}", file.FileName);
+            return StatusCode(500, new
+            {
+                success = false,
+                message = $"Failed to process PDF: {ex.Message}"
+            });
+        }
     }
 
     private static List<string> ParseCsvLine(string line)

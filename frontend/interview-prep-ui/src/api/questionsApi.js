@@ -31,4 +31,10 @@ export const questionsApi = {
     });
     return res.data;
   },
+  uploadPdf: async (formData) => {
+    const res = await axiosInstance.post('/api/questions/upload-pdf', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
 };

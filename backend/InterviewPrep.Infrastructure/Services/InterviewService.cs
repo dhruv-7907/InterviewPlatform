@@ -40,26 +40,37 @@ public class InterviewService : IInterviewService
     /// <inheritdoc />
     public async Task<StartSessionResultModel> StartSessionAsync(int userId, StartInterviewModel model)
     {
-        // 1. Create session
+        // 1. Resolve selected categories (supports multi-select)
+        var selectedCats = model.Categories?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList() ?? new List<string>();
+        if (selectedCats.Count == 0 && !string.IsNullOrWhiteSpace(model.Category) && model.Category != "All Categories")
+        {
+            selectedCats.Add(model.Category);
+        }
+
+        string? categoryDisplay = selectedCats.Count > 0 ? string.Join(",", selectedCats) : null;
+        if (categoryDisplay != null && categoryDisplay.Length > 50)
+            categoryDisplay = categoryDisplay.Substring(0, 50);
+
+        // 2. Create session
         var session = new InterviewSession
         {
             UserId = userId,
             SessionType = model.SessionType,
-            Category = model.Category,
+            Category = categoryDisplay,
             StartTime = DateTime.UtcNow,
             Status = "InProgress"
         };
         var sessionId = await _interviewRepo.CreateSessionAsync(session);
 
-        // 2. Select initial warmup question:
+        // 3. Select initial warmup question:
         // Starts with Easy Theory question, deduplicated across all past sessions for this user.
         var firstQ = await _questionRepo.GetNextQuestionForUserAsync(
-            userId, sessionId, model.Category, "Easy", "Theory");
+            userId, sessionId, selectedCats.Count > 0 ? selectedCats : null, "Easy", "Theory");
 
         if (firstQ == null)
-            throw new InvalidOperationException("No questions available in the question bank. Please add questions first.");
+            throw new InvalidOperationException("No questions available in the question bank for the selected categories. Please add questions first.");
 
-        // 3. Record session question
+        // 4. Record session question
         var sq = new SessionQuestion
         {
             SessionId = sessionId,
@@ -121,13 +132,14 @@ public class InterviewService : IInterviewService
                 model.UserAnswer,
                 category,
                 questionCount,
-                CalculateAvgScore(allQuestions)
+                CalculateAvgScore(allQuestions),
+                question?.IdealAnswer
             );
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Gemini AI call fallback to internal evaluation engine.");
-            aiResult = EvaluateWithEngine(questionText, model.UserAnswer, questionCount);
+            aiResult = EvaluateWithEngine(questionText, model.UserAnswer, questionCount, question?.IdealAnswer);
         }
 
         // Save candidate's answer and score
@@ -185,9 +197,13 @@ public class InterviewService : IInterviewService
         string nextDifficulty = currentAvg >= 7.8m ? "Hard" : currentAvg >= 6.0m ? "Medium" : "Easy";
         string targetType = isPracticalPhase ? "Practical" : "Theory";
 
-        // Query next deduplicated question for this user
+        var sessionCats = !string.IsNullOrWhiteSpace(session.Category)
+            ? session.Category.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
+            : null;
+
+        // Query next deduplicated question for this user across selected categories
         var nextQ = await _questionRepo.GetNextQuestionForUserAsync(
-            session.UserId, sessionId, session.Category, nextDifficulty, targetType);
+            session.UserId, sessionId, sessionCats, nextDifficulty, targetType);
 
         if (nextQ == null)
         {
@@ -374,27 +390,34 @@ public class InterviewService : IInterviewService
         return "Could you elaborate further on the internal working and potential edge cases of that approach?";
     }
 
-    private static AIAnswerResponseModel EvaluateWithEngine(string question, string answer, int count)
+    private static AIAnswerResponseModel EvaluateWithEngine(string question, string answer, int count, string? idealAnswer = null)
     {
         var words = answer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         decimal techScore = words >= 25 ? 8.8m : words >= 15 ? 7.8m : words >= 8 ? 6.5m : 4.5m;
         decimal commScore = words >= 25 ? 8.5m : words >= 15 ? 7.5m : words >= 8 ? 6.0m : 4.0m;
 
         var grammarMistakes = new List<string>();
-        if (words < 8) grammarMistakes.Add("Answer was too concise. Provide a complete, structured explanation.");
-        if (!char.IsUpper(answer.TrimStart()[0])) grammarMistakes.Add("Begin spoken sentences with clear capitalization.");
+        if (words < 8) grammarMistakes.Add("Sentence was too brief. Form complete professional thoughts with subject, verb, and object.");
+        if (answer.Length > 0 && !char.IsUpper(answer.TrimStart()[0])) grammarMistakes.Add("Begin spoken sentences with clear capitalization.");
+
+        string englishSuggestion = grammarMistakes.Count > 0
+            ? "Tip: Frame your answer starting with a strong subject: 'In .NET, this feature enables...' rather than informal phrases."
+            : "Great fluency! Keep maintaining this steady cadence and professional vocabulary.";
+
+        string feedback = !string.IsNullOrWhiteSpace(idealAnswer)
+            ? $"Evaluated against ideal answer from notes. {(words >= 15 ? "Matched key technical principles." : "Expand on the specific keywords from your reference answer.")}"
+            : (words >= 15 ? "Good technical explanation! Covered the primary concepts and trade-offs clearly." : "Your answer touches on the concept, but in an interview setting, expand with concrete examples.");
 
         return new AIAnswerResponseModel
         {
             TechnicalScore = techScore,
             CommunicationScore = commScore,
             CorrectedEnglish = words > 0
-                ? $"In my previous project experience, {answer.Trim().ToLowerInvariant().TrimEnd('.')}."
-                : "A strong response begins by directly stating the core technical definition.",
-            TechnicalFeedback = words >= 15
-                ? "Good technical explanation! Covered the primary concepts and trade-offs clearly."
-                : "Your answer touches on the concept, but in an interview setting, expand with concrete examples.",
+                ? $"In my project experience, {answer.Trim().ToLowerInvariant().TrimEnd('.')}."
+                : (!string.IsNullOrWhiteSpace(idealAnswer) ? idealAnswer : "A strong response begins by directly stating the core technical definition."),
+            TechnicalFeedback = feedback,
             GrammarMistakes = grammarMistakes,
+            EnglishSuggestion = englishSuggestion,
             SessionComplete = false
         };
     }

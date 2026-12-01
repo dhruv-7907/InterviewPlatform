@@ -81,7 +81,9 @@ public class InterviewController : ControllerBase
                 technicalScore = result.TechnicalScore,
                 communicationScore = result.CommunicationScore,
                 correctedEnglish = result.CorrectedEnglish,
-                feedback = result.TechnicalFeedback
+                feedback = result.TechnicalFeedback,
+                grammarMistakes = result.GrammarMistakes,
+                englishSuggestion = result.EnglishSuggestion
             });
 
         if (!result.SessionComplete && !string.IsNullOrEmpty(result.NextQuestion))

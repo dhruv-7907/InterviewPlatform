@@ -35,6 +35,12 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(60);
         });
 
+        // PDF Q&A Parser Service
+        services.AddHttpClient<IPdfParserService, PdfParserService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(60);
+        });
+
         return services;
     }
 }

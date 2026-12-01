@@ -2,15 +2,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { questionsApi } from '../api/questionsApi';
 import QuestionCard from '../components/questions/QuestionCard';
 import QuestionForm from '../components/questions/QuestionForm';
-import QuestionFilters from '../components/questions/QuestionFilters';
+import QuestionFilters, { CATEGORIES } from '../components/questions/QuestionFilters';
 import Loader from '../components/common/Loader';
 import {
   BookOpen,
   Plus,
-  Upload,
-  Download,
-  CheckCircle,
-  AlertCircle,
   FileText,
   Sparkles,
 } from 'lucide-react';
@@ -29,15 +25,17 @@ export const QuestionsPage = () => {
     type: 'All',
   });
 
-  // Modal States
+  // Modal States for Add / Edit
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // CSV Import Modal State
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [csvFile, setCsvFile] = useState(null);
-  const [isImporting, setIsImporting] = useState(false);
+  // PDF Upload Modal State
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [pdfFile, setPdfFile] = useState(null);
+  const [pdfCategory, setPdfCategory] = useState('All');
+  const [pdfStatus, setPdfStatus] = useState('InterviewMaPuchay');
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
 
   // Fetch Questions
   const loadQuestions = useCallback(async () => {
@@ -71,7 +69,7 @@ export const QuestionsPage = () => {
 
   const showAlert = (type, message) => {
     setAlert({ type, message });
-    setTimeout(() => setAlert(null), 4000);
+    setTimeout(() => setAlert(null), 5000);
   };
 
   const handleFilterChange = (field, value) => {
@@ -127,7 +125,6 @@ export const QuestionsPage = () => {
   const handleStatusChange = async (questionId, newStatus) => {
     try {
       await questionsApi.updateStatus(questionId, newStatus);
-      // Update local state smoothly
       setQuestions((prev) =>
         prev.map((q) => (q.questionId === questionId ? { ...q, practiceStatus: newStatus } : q))
       );
@@ -138,58 +135,44 @@ export const QuestionsPage = () => {
     }
   };
 
-  // CSV Import
-  const handleImportCsv = async (e) => {
+  // PDF Import Handler
+  const handleUploadPdf = async (e) => {
     e.preventDefault();
-    if (!csvFile) return;
+    if (!pdfFile) return;
 
     const data = new FormData();
-    data.append('file', csvFile);
+    data.append('file', pdfFile);
+    if (pdfCategory && pdfCategory !== 'All') {
+      data.append('defaultCategory', pdfCategory);
+    }
+    data.append('defaultStatus', pdfStatus || 'InterviewMaPuchay');
 
-    setIsImporting(true);
+    setIsUploadingPdf(true);
     try {
-      const res = await questionsApi.importCsv(data);
-      showAlert('success', res.message || 'Questions imported successfully!');
-      setIsImportModalOpen(false);
-      setCsvFile(null);
+      const res = await questionsApi.uploadPdf(data);
+      showAlert('success', res.message || 'PDF questions & answers imported successfully!');
+      setIsPdfModalOpen(false);
+      setPdfFile(null);
       await loadQuestions();
     } catch (err) {
-      console.error('CSV import failed:', err);
-      showAlert('danger', err.response?.data?.message || 'CSV import failed. Check file format.');
+      console.error('PDF upload failed:', err);
+      showAlert('danger', err.response?.data?.message || 'Failed to process PDF. Please check document content.');
     } finally {
-      setIsImporting(false);
+      setIsUploadingPdf(false);
     }
-  };
-
-  // Download Sample CSV
-  const handleDownloadSampleCsv = () => {
-    const csvContent =
-      'QuestionText,Category,DifficultyLevel,QuestionType,Tags,IdealAnswer\n' +
-      '"What is the difference between string and StringBuilder in C#?","CSharp","Easy","Theory","CSharp,Strings,Memory","string is immutable; StringBuilder is mutable and avoids allocations."\n' +
-      '"Explain the difference between useMemo and useCallback in React.","ReactJS","Medium","Theory","React,Hooks,Performance","useMemo caches the result of a calculation; useCallback caches the function definition."\n' +
-      '"What is an execution plan in SQL Server and how do you analyze it?","SQLServer","Hard","Theory","SQL,Performance,Indexes","Graphical or XML representation of query execution steps. Check for Table Scans vs Index Seeks."\n';
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', 'interview_questions_template.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   // Statistics calculation
   const totalCount = questions.length;
+  const interviewCount = questions.filter((q) => q.practiceStatus === 'InterviewMaPuchay').length;
+  const regularCount = questions.filter((q) => q.practiceStatus === 'Regular').length;
   const practicedCount = questions.filter((q) => q.practiceStatus === 'Practiced').length;
-  const needsRevisionCount = questions.filter((q) => q.practiceStatus === 'NeedsRevision').length;
-  const notPracticedCount = questions.filter((q) => q.practiceStatus === 'NotPracticed').length;
 
   return (
     <div className="container-fluid px-4 py-4">
       {/* Alert Notification */}
       {alert && (
-        <div className={`alert alert-${alert.type} alert-dismissible fade show py-2 small`} role="alert">
+        <div className={`alert alert-${alert.type} alert-dismissible fade show py-2 small shadow-sm`} role="alert">
           {alert.message}
           <button type="button" className="btn-close" onClick={() => setAlert(null)} />
         </div>
@@ -210,20 +193,12 @@ export const QuestionsPage = () => {
 
           <div className="d-flex flex-wrap align-items-center gap-2">
             <button
-              onClick={handleDownloadSampleCsv}
-              className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
-              title="Download CSV sample format"
+              onClick={() => setIsPdfModalOpen(true)}
+              className="btn btn-outline-danger btn-sm d-flex align-items-center gap-1 fw-semibold shadow-sm"
+              title="Upload PDF with Questions and Answers"
             >
-              <Download size={15} />
-              <span>CSV Template</span>
-            </button>
-
-            <button
-              onClick={() => setIsImportModalOpen(true)}
-              className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1"
-            >
-              <Upload size={15} />
-              <span>Import CSV</span>
+              <FileText size={16} />
+              <span>Upload Q&amp;A PDF</span>
             </button>
 
             <button
@@ -231,7 +206,7 @@ export const QuestionsPage = () => {
                 setEditingQuestion(null);
                 setIsFormOpen(true);
               }}
-              className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm"
+              className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm px-3 fw-semibold"
             >
               <Plus size={16} />
               <span>Add Question</span>
@@ -248,21 +223,21 @@ export const QuestionsPage = () => {
             </div>
           </div>
           <div className="col-6 col-md-3">
+            <div className="p-2 px-3 rounded bg-warning bg-opacity-10 border border-warning-subtle d-flex justify-content-between align-items-center">
+              <span className="small text-warning-emphasis fw-semibold">🔥 Interview ma puchay</span>
+              <span className="fs-5 fw-bold text-warning-emphasis">{interviewCount}</span>
+            </div>
+          </div>
+          <div className="col-6 col-md-3">
+            <div className="p-2 px-3 rounded bg-info bg-opacity-10 border border-info-subtle d-flex justify-content-between align-items-center">
+              <span className="small text-primary fw-semibold">Regular Questions</span>
+              <span className="fs-5 fw-bold text-primary">{regularCount}</span>
+            </div>
+          </div>
+          <div className="col-6 col-md-3">
             <div className="p-2 px-3 rounded bg-success bg-opacity-10 border border-success-subtle d-flex justify-content-between align-items-center">
               <span className="small text-success fw-semibold">Practiced</span>
               <span className="fs-5 fw-bold text-success">{practicedCount}</span>
-            </div>
-          </div>
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-danger bg-opacity-10 border border-danger-subtle d-flex justify-content-between align-items-center">
-              <span className="small text-danger fw-semibold">Needs Revision</span>
-              <span className="fs-5 fw-bold text-danger">{needsRevisionCount}</span>
-            </div>
-          </div>
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-secondary bg-opacity-10 border border-secondary-subtle d-flex justify-content-between align-items-center">
-              <span className="small text-secondary fw-semibold">Not Practiced</span>
-              <span className="fs-5 fw-bold text-secondary">{notPracticedCount}</span>
             </div>
           </div>
         </div>
@@ -321,76 +296,113 @@ export const QuestionsPage = () => {
         isSaving={isSaving}
       />
 
-      {/* CSV Import Modal */}
-      {isImportModalOpen && (
+      {/* PDF Upload Modal */}
+      {isPdfModalOpen && (
         <div
           className="modal show d-block"
-          style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}
+          style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1050 }}
           tabIndex="-1"
         >
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content shadow border-0">
               <div className="modal-header border-bottom py-3">
-                <h5 className="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                  <Upload size={18} />
-                  Import Questions from CSV
+                <h5 className="modal-title fw-bold text-danger d-flex align-items-center gap-2">
+                  <FileText size={20} />
+                  Upload Questions &amp; Answers PDF
                 </h5>
                 <button
                   type="button"
                   className="btn-close"
-                  onClick={() => setIsImportModalOpen(false)}
-                  disabled={isImporting}
+                  onClick={() => setIsPdfModalOpen(false)}
+                  disabled={isUploadingPdf}
                 />
               </div>
 
-              <form onSubmit={handleImportCsv}>
+              <form onSubmit={handleUploadPdf}>
                 <div className="modal-body p-4">
-                  <p className="text-muted small mb-3">
-                    Upload a <code>.csv</code> file containing questions. Expected columns:
-                    <br />
-                    <code>QuestionText,Category,DifficultyLevel,QuestionType,Tags,IdealAnswer</code>
+                  <p className="text-secondary small mb-3">
+                    Upload your technical Q&amp;A PDF notes. The system extracts every Question &amp; Ideal Answer pair. During interview practice, candidate answers will be <strong>strictly matched against these exact answers</strong>.
                   </p>
 
+                  {/* File input */}
                   <div className="mb-3">
                     <label className="form-label small fw-semibold text-secondary">
-                      Select CSV File
+                      Select PDF File <span className="text-danger">*</span>
                     </label>
                     <input
                       type="file"
-                      accept=".csv"
+                      accept=".pdf"
                       className="form-control"
-                      onChange={(e) => setCsvFile(e.target.files[0])}
+                      onChange={(e) => setPdfFile(e.target.files[0])}
                       required
-                      disabled={isImporting}
+                      disabled={isUploadingPdf}
                     />
                   </div>
 
-                  <div className="p-3 bg-light rounded border small text-secondary">
-                    <strong>Tip:</strong> Click &quot;CSV Template&quot; on the main page to download a pre-formatted template with sample questions.
+                  {/* Default Category Selection */}
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-secondary">
+                      Category (Optional / Auto-Detect)
+                    </label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={pdfCategory}
+                      onChange={(e) => setPdfCategory(e.target.value)}
+                      disabled={isUploadingPdf}
+                    >
+                      <option value="All">Auto-detect from PDF text</option>
+                      {CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Initial Question Status */}
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-secondary">
+                      Question Status Tag
+                    </label>
+                    <select
+                      className="form-select form-select-sm fw-semibold"
+                      value={pdfStatus}
+                      onChange={(e) => setPdfStatus(e.target.value)}
+                      disabled={isUploadingPdf}
+                    >
+                      <option value="InterviewMaPuchay">🔥 Interview ma puchay (Interview Question)</option>
+                      <option value="Regular">Regular Question</option>
+                      <option value="NotPracticed">Not Practiced</option>
+                    </select>
+                  </div>
+
+                  <div className="p-3 bg-light rounded border small text-muted">
+                    <Sparkles size={14} className="text-primary me-1" />
+                    <strong>Smart Match Guarantee:</strong> Extracted questions and ideal answers will be saved directly into the Question Bank for targeted mock interview evaluation!
                   </div>
                 </div>
 
                 <div className="modal-footer border-top py-2">
                   <button
                     type="button"
-                    className="btn btn-outline-secondary btn-sm"
-                    onClick={() => setIsImportModalOpen(false)}
-                    disabled={isImporting}
+                    className="btn btn-outline-secondary btn-sm px-3"
+                    onClick={() => setIsPdfModalOpen(false)}
+                    disabled={isUploadingPdf}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="btn btn-primary btn-sm px-3"
-                    disabled={!csvFile || isImporting}
+                    className="btn btn-danger btn-sm px-4 fw-semibold"
+                    disabled={!pdfFile || isUploadingPdf}
                   >
-                    {isImporting ? (
+                    {isUploadingPdf ? (
                       <>
                         <span className="spinner-border spinner-border-sm me-1" role="status" />
-                        <span>Importing...</span>
+                        <span>Extracting &amp; Saving...</span>
                       </>
                     ) : (
-                      'Upload & Import'
+                      'Extract &amp; Import Q&amp;A'
                     )}
                   </button>
                 </div>
@@ -402,4 +414,5 @@ export const QuestionsPage = () => {
     </div>
   );
 };
+
 export default QuestionsPage;

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Bot, User, CheckCircle2, AlertTriangle, Radio } from 'lucide-react';
+import { Bot, User, CheckCircle2, AlertTriangle, Radio, Sparkles, BookOpen } from 'lucide-react';
 
 export const TranscriptPanel = ({
   messages = [],
@@ -71,7 +71,7 @@ export const TranscriptPanel = ({
                       ? 'bg-light border text-dark'
                       : 'bg-primary text-white'
                   }`}
-                  style={{ maxWidth: '82%' }}
+                  style={{ maxWidth: '85%' }}
                 >
                   <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
                     <span
@@ -92,23 +92,71 @@ export const TranscriptPanel = ({
                     {msg.text}
                   </p>
 
-                  {/* Optional Technical / Grammar Feedback Snippet */}
+                  {/* Detailed Technical & English Grammar Feedback */}
                   {msg.feedback && (
-                    <div className="mt-2 pt-2 border-top border-secondary-subtle small">
-                      {msg.feedback.technicalScore !== undefined && (
-                        <div className="d-flex gap-3 mb-1 fw-semibold">
-                          <span className="text-primary">
-                            Tech: {msg.feedback.technicalScore}/10
-                          </span>
-                          <span className="text-success">
-                            Comm: {msg.feedback.communicationScore}/10
-                          </span>
+                    <div className="mt-3 pt-2 border-top border-secondary-subtle small">
+                      {/* Scores */}
+                      {(msg.feedback.technicalScore !== undefined || msg.feedback.communicationScore !== undefined) && (
+                        <div className="d-flex flex-wrap gap-2 mb-2 fw-semibold">
+                          {msg.feedback.technicalScore !== undefined && (
+                            <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle py-1 px-2">
+                              Technical: {msg.feedback.technicalScore}/10
+                            </span>
+                          )}
+                          {msg.feedback.communicationScore !== undefined && (
+                            <span className="badge bg-success bg-opacity-10 text-success border border-success-subtle py-1 px-2">
+                              Communication: {msg.feedback.communicationScore}/10
+                            </span>
+                          )}
                         </div>
                       )}
+
+                      {/* Technical feedback */}
+                      {msg.feedback.technicalFeedback && (
+                        <div className="mb-2 text-secondary">
+                          <strong className="text-dark">Technical Evaluation: </strong>
+                          {msg.feedback.technicalFeedback}
+                        </div>
+                      )}
+
+                      {/* Grammar Mistakes (Su misteck ch) */}
+                      {msg.feedback.grammarMistakes && msg.feedback.grammarMistakes.length > 0 && (
+                        <div className="bg-danger bg-opacity-10 text-danger p-2 rounded border border-danger-subtle mb-2">
+                          <div className="d-flex align-items-center gap-1 fw-bold mb-1">
+                            <AlertTriangle size={14} />
+                            <span>Grammar Mistakes Identified:</span>
+                          </div>
+                          <ul className="mb-0 ps-3">
+                            {msg.feedback.grammarMistakes.map((mistake, mIdx) => (
+                              <li key={mIdx}>{mistake}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Corrected Professional English */}
                       {msg.feedback.correctedEnglish && (
-                        <div className="bg-white p-2 rounded border small text-dark mt-1">
-                          <span className="fw-bold text-success d-block">Suggested Phrasing:</span>
-                          <span className="fst-italic">{msg.feedback.correctedEnglish}</span>
+                        <div className="bg-success bg-opacity-10 text-dark p-2 rounded border border-success-subtle mb-2">
+                          <div className="d-flex align-items-center gap-1 fw-bold text-success mb-1">
+                            <Sparkles size={14} />
+                            <span>Better / Professional English Phrasing:</span>
+                          </div>
+                          <div className="fst-italic ps-1 text-dark">
+                            &quot;{msg.feedback.correctedEnglish}&quot;
+                          </div>
+                        </div>
+                      )}
+
+                      {/* English Suggestion Coaching Tip */}
+                      {msg.feedback.englishSuggestion && (
+                        <div className="bg-info bg-opacity-10 text-dark p-2 rounded border border-info-subtle">
+                          <div className="d-flex align-items-center gap-1 fw-bold text-primary mb-1">
+                            <BookOpen size={14} />
+                            <span>Speaking English Tip:</span>
+                          </div>
+                          <div className="ps-1">
+                            {msg.feedback.englishSuggestion}
+                          </div>
                         </div>
                       )}
                     </div>

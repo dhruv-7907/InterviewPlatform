@@ -30,6 +30,11 @@ Rules:
 - Be professional and friendly
 - Gradually increase difficulty based on performance
 - Evaluate technical accuracy and English separately
+- If an Ideal/Expected Answer from candidate notes/PDF is provided, evaluate technical correctness directly against that Ideal Answer.
+- Always provide thorough English feedback:
+  - 'grammarMistakes': Array of exact grammatical mistakes made in the spoken answer (e.g. 'Used past tense instead of present: I make -> I made', 'Missing preposition: listen music -> listen to music', 'Subject-verb agreement: he do -> he does'). If no mistakes, provide an empty array.
+  - 'correctedEnglish': A fluent, polished, professional English version of how to express their answer cleanly in an interview.
+  - 'englishSuggestion': A concise coaching tip explaining the grammar mistake and how to speak better English.
 - Return ONLY valid JSON — no extra text
 
 Response JSON format:
@@ -41,6 +46,7 @@ Response JSON format:
   ""correctedEnglish"": ""string"",
   ""technicalFeedback"": ""string"",
   ""grammarMistakes"": [""string""],
+  ""englishSuggestion"": ""string"",
   ""sessionComplete"": boolean
 }";
 
@@ -58,15 +64,21 @@ Response JSON format:
         string userAnswer,
         string category,
         int questionNumber,
-        decimal avgScoreSoFar)
+        decimal avgScoreSoFar,
+        string? idealAnswer = null)
     {
+        var idealAnswerPrompt = !string.IsNullOrWhiteSpace(idealAnswer)
+            ? $"\nExpected / Ideal Answer from reference notes/PDF:\n\"\"\"{idealAnswer.Trim()}\"\"\"\nCompare the user's answer directly against this Ideal Answer for technical score & feedback.\n"
+            : "";
+
         var userMessage = $@"
 Category: {category}
 Question #{questionNumber}: {questionText}
-User's Answer: {userAnswer}
+User's Spoken Answer: {userAnswer}
+{idealAnswerPrompt}
 Average score so far: {avgScoreSoFar}/10
 
-Evaluate the answer and return JSON only.";
+Evaluate the answer against the question and ideal answer (if provided), analyze grammar mistakes, suggest corrected English and coaching tips, and return JSON only.";
 
         var requestBody = new
         {

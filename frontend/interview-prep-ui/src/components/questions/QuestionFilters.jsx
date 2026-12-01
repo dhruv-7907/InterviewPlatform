@@ -20,8 +20,35 @@ export const CATEGORIES = [
 ];
 
 export const DIFFICULTIES = ['All', 'Easy', 'Medium', 'Hard'];
-export const STATUSES = ['All', 'NotPracticed', 'InProgress', 'Practiced', 'NeedsRevision'];
+export const STATUSES = [
+  'All',
+  'InterviewMaPuchay',
+  'Regular',
+  'NotPracticed',
+  'Practiced',
+  'InProgress',
+  'NeedsRevision',
+];
 export const TYPES = ['All', 'Theory', 'Practical'];
+
+export const getStatusLabel = (st) => {
+  switch (st) {
+    case 'InterviewMaPuchay':
+      return '🔥 Interview ma puchay';
+    case 'Regular':
+      return 'Regular';
+    case 'NotPracticed':
+      return 'Not Practiced';
+    case 'Practiced':
+      return 'Practiced';
+    case 'InProgress':
+      return 'In Progress';
+    case 'NeedsRevision':
+      return 'Needs Revision';
+    default:
+      return st;
+  }
+};
 
 export const QuestionFilters = ({ filters, onFilterChange, onReset }) => {
   const hasActiveFilters =
@@ -98,13 +125,7 @@ export const QuestionFilters = ({ filters, onFilterChange, onReset }) => {
           >
             {STATUSES.map((st) => (
               <option key={st} value={st}>
-                {st === 'All'
-                  ? 'All Statuses'
-                  : st === 'NotPracticed'
-                  ? 'Not Practiced'
-                  : st === 'NeedsRevision'
-                  ? 'Needs Revision'
-                  : st}
+                {st === 'All' ? 'All Statuses' : getStatusLabel(st)}
               </option>
             ))}
           </select>

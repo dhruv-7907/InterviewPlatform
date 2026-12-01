@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CATEGORIES, DIFFICULTIES, STATUSES, TYPES } from './QuestionFilters';
+import { CATEGORIES, DIFFICULTIES, STATUSES, TYPES, getStatusLabel } from './QuestionFilters';
 import { X, Check } from 'lucide-react';
 
 export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSaving = false }) => {
@@ -69,22 +69,41 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
   return (
     <div
       className="modal show d-block"
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1050 }}
       tabIndex="-1"
     >
-      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content shadow border-0">
+      <div
+        className="modal-dialog modal-lg modal-dialog-centered"
+        style={{ maxHeight: '92vh', margin: '1.75rem auto' }}
+      >
+        <div
+          className="modal-content shadow border-0"
+          style={{ maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+        >
           {/* Header */}
-          <div className="modal-header border-bottom py-3">
+          <div className="modal-header border-bottom py-3 bg-white flex-shrink-0">
             <h5 className="modal-title fw-bold text-dark">
               {question ? 'Edit Question' : 'Add New Question'}
             </h5>
-            <button type="button" className="btn-close" onClick={onClose} disabled={isSaving} />
+            <button
+              type="button"
+              className="btn-close"
+              onClick={onClose}
+              disabled={isSaving}
+              aria-label="Close"
+            />
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit}>
-            <div className="modal-body p-4">
+          {/* Form with Flex Layout */}
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', overflow: 'hidden', minHeight: 0 }}
+          >
+            {/* Scrollable Body */}
+            <div
+              className="modal-body p-4"
+              style={{ overflowY: 'auto', flex: '1 1 auto' }}
+            >
               {validationError && (
                 <div className="alert alert-danger py-2 small" role="alert">
                   {validationError}
@@ -193,7 +212,7 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
                 <textarea
                   className="form-control small"
                   rows="3"
-                  placeholder="Key concepts, best practices, and STAR explanation that the candidate should cover..."
+                  placeholder="Key concepts, best practices, and explanation that the candidate should cover..."
                   value={formData.idealAnswer}
                   onChange={(e) => handleChange('idealAnswer', e.target.value)}
                 />
@@ -201,7 +220,7 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
 
               {/* Row 6: Tags & Practice Status */}
               <div className="row g-3">
-                <div className="col-md-8">
+                <div className="col-md-7">
                   <label className="form-label small fw-semibold text-secondary">
                     Tags (comma separated)
                   </label>
@@ -214,18 +233,18 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
                   />
                 </div>
 
-                <div className="col-md-4">
+                <div className="col-md-5">
                   <label className="form-label small fw-semibold text-secondary">
-                    Initial Practice Status
+                    Practice Status
                   </label>
                   <select
-                    className="form-select form-select-sm"
+                    className="form-select form-select-sm fw-semibold"
                     value={formData.practiceStatus}
                     onChange={(e) => handleChange('practiceStatus', e.target.value)}
                   >
                     {STATUSES.filter((s) => s !== 'All').map((st) => (
                       <option key={st} value={st}>
-                        {st}
+                        {getStatusLabel(st)}
                       </option>
                     ))}
                   </select>
@@ -233,11 +252,11 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="modal-footer border-top py-2">
+            {/* Always-visible Footer */}
+            <div className="modal-footer border-top py-2 px-4 bg-light flex-shrink-0 d-flex justify-content-end gap-2">
               <button
                 type="button"
-                className="btn btn-outline-secondary btn-sm"
+                className="btn btn-outline-secondary btn-sm px-3"
                 onClick={onClose}
                 disabled={isSaving}
               >
@@ -245,12 +264,12 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
               </button>
               <button
                 type="submit"
-                className="btn btn-primary btn-sm d-flex align-items-center gap-1 px-3"
+                className="btn btn-primary btn-sm d-flex align-items-center gap-1 px-4 fw-semibold"
                 disabled={isSaving}
               >
                 {isSaving ? (
                   <>
-                    <span className="spinner-border spinner-border-sm" role="status" />
+                    <span className="spinner-border spinner-border-sm me-1" role="status" />
                     <span>Saving...</span>
                   </>
                 ) : (
@@ -267,4 +286,5 @@ export const QuestionForm = ({ isOpen, onClose, onSave, question = null, isSavin
     </div>
   );
 };
+
 export default QuestionForm;

@@ -33,6 +33,10 @@ export const QuestionCard = ({ question, onEdit, onDelete, onStatusChange }) => 
   // Status badge coloring
   const getStatusBadge = (status) => {
     switch (status) {
+      case 'InterviewMaPuchay':
+        return 'bg-warning text-dark border border-warning fw-bold';
+      case 'Regular':
+        return 'bg-info bg-opacity-75 text-dark border border-info fw-semibold';
       case 'Practiced':
         return 'bg-success text-white';
       case 'InProgress':
@@ -148,6 +152,12 @@ export const QuestionCard = ({ question, onEdit, onDelete, onStatusChange }) => 
               onChange={handleStatusSelect}
               disabled={isUpdatingStatus}
             >
+              <option value="InterviewMaPuchay" className="bg-white text-dark">
+                🔥 Interview ma puchay
+              </option>
+              <option value="Regular" className="bg-white text-dark">
+                Regular
+              </option>
               <option value="NotPracticed" className="bg-white text-dark">
                 Not Practiced
               </option>

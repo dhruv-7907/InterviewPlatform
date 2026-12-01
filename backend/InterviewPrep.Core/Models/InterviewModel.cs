@@ -11,6 +11,7 @@ public class StartInterviewModel
     public string SessionType { get; set; } = string.Empty;
 
     public string? Category { get; set; }
+    public List<string>? Categories { get; set; }
 }
 
 /// <summary>
@@ -55,6 +56,7 @@ public class AIAnswerResponseModel
     public string CorrectedEnglish { get; set; } = string.Empty;
     public string TechnicalFeedback { get; set; } = string.Empty;
     public List<string> GrammarMistakes { get; set; } = new();
+    public string? EnglishSuggestion { get; set; }
     public bool SessionComplete { get; set; }
 
     // Adaptive Engine metadata
