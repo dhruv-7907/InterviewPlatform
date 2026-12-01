@@ -9,6 +9,7 @@ public class InterviewSession
     public int UserId { get; set; }
     public string SessionType { get; set; } = string.Empty;  // Morning | Evening
     public string? Category { get; set; }
+    public string? PracticeStatuses { get; set; }
     public DateTime StartTime { get; set; }
     public DateTime? EndTime { get; set; }
     public int? DurationMinutes { get; set; }

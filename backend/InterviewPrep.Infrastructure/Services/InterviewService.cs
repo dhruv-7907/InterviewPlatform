@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using InterviewPrep.Core.Entities;
 using InterviewPrep.Core.Interfaces.Repositories;
 using InterviewPrep.Core.Interfaces.Services;
@@ -22,6 +25,7 @@ public class InterviewService : IInterviewService
     private readonly IAIService _aiService;
     private readonly IEvaluationRepository _evalRepo;
     private readonly ILogger<InterviewService> _logger;
+    private static readonly ConcurrentDictionary<int, List<string>> _sessionStatusFilters = new();
 
     public InterviewService(
         IInterviewRepository interviewRepo,
@@ -51,24 +55,45 @@ public class InterviewService : IInterviewService
         if (categoryDisplay != null && categoryDisplay.Length > 50)
             categoryDisplay = categoryDisplay.Substring(0, 50);
 
+        // Resolve selected practice statuses (supports multi-select)
+        var selectedStatuses = model.PracticeStatuses?
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s != "All")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? new List<string>();
+        if (selectedStatuses.Count == 0 && !string.IsNullOrWhiteSpace(model.PracticeStatus) && model.PracticeStatus != "All")
+        {
+            selectedStatuses.Add(model.PracticeStatus);
+        }
+        string? practiceStatusesDisplay = selectedStatuses.Count > 0 ? string.Join(",", selectedStatuses) : null;
+
         // 2. Create session
         var session = new InterviewSession
         {
             UserId = userId,
             SessionType = model.SessionType,
             Category = categoryDisplay,
+            PracticeStatuses = practiceStatusesDisplay,
             StartTime = DateTime.UtcNow,
             Status = "InProgress"
         };
         var sessionId = await _interviewRepo.CreateSessionAsync(session);
+        if (selectedStatuses.Count > 0)
+        {
+            _sessionStatusFilters[sessionId] = selectedStatuses;
+        }
 
         // 3. Select initial warmup question:
         // Starts with Easy Theory question, deduplicated across all past sessions for this user.
         var firstQ = await _questionRepo.GetNextQuestionForUserAsync(
-            userId, sessionId, selectedCats.Count > 0 ? selectedCats : null, "Easy", "Theory");
+            userId,
+            sessionId,
+            selectedCats.Count > 0 ? selectedCats : null,
+            "Easy",
+            "Theory",
+            selectedStatuses.Count > 0 ? selectedStatuses : null);
 
         if (firstQ == null)
-            throw new InvalidOperationException("No questions available in the question bank for the selected categories. Please add questions first.");
+            throw new InvalidOperationException("No questions available in the question bank for the selected filters. Please adjust your selection or add questions first.");
 
         // 4. Record session question
         var sq = new SessionQuestion
@@ -142,9 +167,15 @@ public class InterviewService : IInterviewService
             aiResult = EvaluateWithEngine(questionText, model.UserAnswer, questionCount, question?.IdealAnswer);
         }
 
-        // Save candidate's answer and score
+        // Save candidate's answer, concept check, English coaching, and score
         currentSq.UserAnswer = model.UserAnswer;
         currentSq.AIFeedback = aiResult.TechnicalFeedback;
+        currentSq.ConceptStatus = aiResult.ConceptStatus;
+        currentSq.CoveredConcepts = JsonSerializer.Serialize(aiResult.CoveredConcepts ?? new List<string>());
+        currentSq.MissedConcepts = JsonSerializer.Serialize(aiResult.MissedConcepts ?? new List<string>());
+        currentSq.GrammarMistakes = JsonSerializer.Serialize(aiResult.GrammarMistakes ?? new List<string>());
+        currentSq.CorrectedEnglish = aiResult.CorrectedEnglish;
+        currentSq.EnglishSuggestion = aiResult.EnglishSuggestion;
         currentSq.TechnicalScore = aiResult.TechnicalScore;
         currentSq.CommunicationScore = aiResult.CommunicationScore;
         await _interviewRepo.UpdateSessionQuestionAsync(currentSq);
@@ -162,35 +193,7 @@ public class InterviewService : IInterviewService
             return aiResult;
         }
 
-        // ─── Follow-Up Engine ──────────────────────────────────────────
-        // If the answer is incomplete, brief, or score is borderline (< 6.5) and current question wasn't already a follow-up:
-        bool needsFollowUp = !currentSq.IsFollowUp &&
-            (model.UserAnswer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 8 ||
-             aiResult.TechnicalScore < 6.5m);
-
-        if (needsFollowUp)
-        {
-            var followUpText = GenerateFollowUpQuestion(question?.Category ?? "CSharp", questionText, model.UserAnswer);
-            aiResult.NextQuestion = followUpText;
-            aiResult.IsFollowUp = true;
-            aiResult.QuestionType = "Theory";
-            aiResult.QuestionOrder = questionCount + 1;
-            aiResult.IsPracticalPhase = isPracticalPhase;
-
-            var followUpSq = new SessionQuestion
-            {
-                SessionId = sessionId,
-                QuestionId = currentSq.QuestionId, // links to same parent question
-                QuestionOrder = questionCount + 1,
-                IsFollowUp = true,
-                FollowUpText = followUpText
-            };
-            var newSqId = await _interviewRepo.AddSessionQuestionAsync(followUpSq);
-            aiResult.NextSessionQuestionId = newSqId;
-
-            return aiResult;
-        }
-
+        // Always advance strictly to the next unasked Question Bank question (never inject hardcoded out-of-bank follow-ups)
         // ─── Adaptive Difficulty Escalation ───────────────────────────
         // Escalate difficulty based on candidate's rolling average
         var currentAvg = (aiResult.TechnicalScore + aiResult.CommunicationScore) / 2m;
@@ -201,9 +204,13 @@ public class InterviewService : IInterviewService
             ? session.Category.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
             : null;
 
-        // Query next deduplicated question for this user across selected categories
+        var sessionStatuses = !string.IsNullOrWhiteSpace(session.PracticeStatuses)
+            ? session.PracticeStatuses.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
+            : (_sessionStatusFilters.TryGetValue(sessionId, out var cachedStatuses) ? cachedStatuses : null);
+
+        // Query next deduplicated question for this user across selected categories and practice statuses
         var nextQ = await _questionRepo.GetNextQuestionForUserAsync(
-            session.UserId, sessionId, sessionCats, nextDifficulty, targetType);
+            session.UserId, sessionId, sessionCats, nextDifficulty, targetType, sessionStatuses);
 
         if (nextQ == null)
         {
@@ -241,6 +248,7 @@ public class InterviewService : IInterviewService
     {
         var session = await _interviewRepo.GetSessionByIdAsync(sessionId)
             ?? throw new KeyNotFoundException($"Session {sessionId} not found.");
+        _sessionStatusFilters.TryRemove(sessionId, out _);
 
         var questions = (await _interviewRepo.GetSessionQuestionsAsync(sessionId)).ToList();
         var answered = questions.Where(q => q.TechnicalScore.HasValue).ToList();
@@ -259,47 +267,105 @@ public class InterviewService : IInterviewService
         session.DurationMinutes = (int)Math.Max(1, (session.EndTime.Value - session.StartTime).TotalMinutes);
         await _interviewRepo.UpdateSessionAsync(session);
 
-        // Weak / Strong topic detection
+        // Fetch question reviews first so we have QuestionText + IdealAnswer + persisted GrammarMistakes
+        var questionReviews = (await _evalRepo.GetSessionQuestionReviewsAsync(sessionId)).ToList();
+        var answeredReviews = questionReviews.Where(r => r.TechnicalScore.HasValue || !string.IsNullOrWhiteSpace(r.UserAnswer)).ToList();
+
         var strongList = new List<string>();
         var weakList = new List<string>();
         var recommendedList = new List<string>();
+        var englishLearningPlan = new List<EnglishLearningTopicModel>();
+        string summaryFeedback = string.Empty;
 
-        if (avgTech >= 7.5m) strongList.Add("Core Technical Principles");
-        else weakList.Add("Deep Technical Syntax");
-
-        if (grammarScore >= 7.5m) strongList.Add("Professional English Fluency");
-        else
+        // Try AI-powered session synthesis (cross-question concept accuracy + English learning plan)
+        if (answeredReviews.Count > 0)
         {
-            weakList.Add("Spoken Sentence Structure");
-            recommendedList.Add("English Grammar: Connecting clauses and active voice");
+            var qaInputs = answeredReviews.Select(r => new SessionQuestionEvalInput
+            {
+                Question           = r.QuestionText,
+                Answer             = r.UserAnswer ?? string.Empty,
+                IdealAnswer        = r.IdealAnswer,
+                ConceptStatus      = r.ConceptStatus,
+                TechnicalScore     = r.TechnicalScore ?? avgTech,
+                CommunicationScore = r.CommunicationScore ?? avgComm,
+                GrammarMistakes    = r.GrammarMistakes
+            }).ToList();
+
+            try
+            {
+                var aiEval = await _aiService.GenerateSessionEvaluationAsync(qaInputs, session.Category ?? "FullStack");
+                if (aiEval.TechnicalScore.HasValue) avgTech = aiEval.TechnicalScore.Value;
+                if (aiEval.GrammarScore.HasValue) grammarScore = aiEval.GrammarScore.Value;
+                if (aiEval.CommunicationScore.HasValue) avgComm = aiEval.CommunicationScore.Value;
+                if (aiEval.AnswerStructureScore.HasValue) structureScore = aiEval.AnswerStructureScore.Value;
+                if (aiEval.PracticalScore.HasValue) practicalScore = aiEval.PracticalScore.Value;
+                if (aiEval.OverallScore.HasValue) overallScore = aiEval.OverallScore.Value;
+
+                if (aiEval.StrongTopics.Count > 0) strongList.AddRange(aiEval.StrongTopics);
+                if (aiEval.WeakTopics.Count > 0) weakList.AddRange(aiEval.WeakTopics);
+                if (aiEval.RecommendedTopics.Count > 0) recommendedList.AddRange(aiEval.RecommendedTopics);
+                if (!string.IsNullOrWhiteSpace(aiEval.SummaryFeedback)) summaryFeedback = aiEval.SummaryFeedback;
+                if (aiEval.EnglishLearningPlan.Count > 0) englishLearningPlan.AddRange(aiEval.EnglishLearningPlan);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Session-level Gemini evaluation failed; building aggregated fallback report.");
+            }
         }
 
-        if (session.Category != null)
+        // Fill any gaps with deterministic aggregation from actual session results
+        if (strongList.Count == 0 && weakList.Count == 0)
         {
-            if (avgTech >= 7.5m) strongList.Add(session.Category);
-            else weakList.Add(session.Category);
+            if (avgTech >= 7.5m) strongList.Add("Core Technical Concepts");
+            else weakList.Add("Core Technical Concept Depth");
+
+            if (grammarScore >= 7.5m) strongList.Add("Spoken English Fluency");
+            else weakList.Add("English Grammar & Sentence Structure");
+
+            if (!string.IsNullOrWhiteSpace(session.Category))
+            {
+                if (avgTech >= 7.5m) strongList.Add(session.Category);
+                else weakList.Add(session.Category);
+            }
         }
 
-        recommendedList.Add("STAR Method: Situation, Task, Action, Result framing");
-        recommendedList.Add("Real-World Production Scenarios: Edge cases and concurrency");
+        if (recommendedList.Count == 0)
+        {
+            var missedAll = answeredReviews.SelectMany(r => r.MissedConcepts).Distinct().Take(3).ToList();
+            foreach (var missed in missedAll)
+                recommendedList.Add($"Review concept: {missed}");
 
-        var summaryFeedback = $"Candidate successfully completed {answered.Count} questions in this {session.SessionType} session ({session.DurationMinutes} min). " +
-            $"Demonstrated strong technical command ({avgTech}/10) with clear progression. " +
-            $"To reach the 5-6 LPA+ benchmark, focus on structuring answers using the STAR method and speaking in complete grammatical sentences with technical confidence.";
+            recommendedList.Add("STAR Method: Situation, Task, Action, Result framing");
+        }
+
+        if (englishLearningPlan.Count == 0)
+        {
+            englishLearningPlan = BuildFallbackEnglishLearningPlan(answeredReviews);
+        }
+
+        if (string.IsNullOrWhiteSpace(summaryFeedback))
+        {
+            var correctConcepts = answeredReviews.Count(r => string.Equals(r.ConceptStatus, "Correct", StringComparison.OrdinalIgnoreCase));
+            summaryFeedback =
+                $"You completed {answered.Count} questions in this {session.SessionType} session ({session.DurationMinutes} min). " +
+                $"Concept check: {correctConcepts}/{Math.Max(1, answeredReviews.Count)} answers matched the core concepts from your reference notes (Technical: {Math.Round(avgTech, 1)}/10). " +
+                $"Focus on the English grammar tips below to express your technical knowledge clearly and naturally.";
+        }
 
         var evaluation = new Evaluation
         {
             SessionId = sessionId,
             TechnicalScore = Math.Round(avgTech, 1),
-            GrammarScore = grammarScore,
+            GrammarScore = Math.Round(grammarScore, 1),
             CommunicationScore = Math.Round(avgComm, 1),
-            AnswerStructureScore = structureScore,
-            PracticalScore = practicalScore,
-            OverallScore = overallScore,
+            AnswerStructureScore = Math.Round(structureScore, 1),
+            PracticalScore = Math.Round(practicalScore, 1),
+            OverallScore = Math.Round(overallScore, 1),
             WeakTopics = string.Join(", ", weakList.Distinct()),
             StrongTopics = string.Join(", ", strongList.Distinct()),
             RecommendedTopics = string.Join(", ", recommendedList.Distinct()),
-            SummaryFeedback = summaryFeedback
+            SummaryFeedback = summaryFeedback,
+            EnglishLearningPlan = JsonSerializer.Serialize(englishLearningPlan)
         };
 
         var evalId = await _evalRepo.CreateEvaluationAsync(evaluation);
@@ -315,8 +381,6 @@ public class InterviewService : IInterviewService
             AvgCommunicationScore = evaluation.CommunicationScore,
             AvgOverallScore = evaluation.OverallScore
         });
-
-        var questionReviews = (await _evalRepo.GetSessionQuestionReviewsAsync(sessionId)).ToList();
 
         return new EvaluationModel
         {
@@ -334,6 +398,7 @@ public class InterviewService : IInterviewService
             StrongTopics = strongList.Distinct().ToList(),
             RecommendedTopics = recommendedList.Distinct().ToList(),
             SummaryFeedback = evaluation.SummaryFeedback,
+            EnglishLearningPlan = englishLearningPlan,
             CreatedAt = DateTime.UtcNow,
             Questions = questionReviews
         };
@@ -369,56 +434,168 @@ public class InterviewService : IInterviewService
         return scored.Any() ? scored.Average(q => q.TechnicalScore!.Value) : 7.0m;
     }
 
-    private static string GenerateFollowUpQuestion(string category, string mainQuestion, string answer)
-    {
-        if (category.Contains("CSharp", StringComparison.OrdinalIgnoreCase) || category.Contains("OOP", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Could you give a concrete real-world code scenario where you applied that in a production project?";
-        }
-        if (category.Contains("WebAPI", StringComparison.OrdinalIgnoreCase) || category.Contains("ASPNET", StringComparison.OrdinalIgnoreCase))
-        {
-            return "How would you handle error handling, model validation, and logging for that in ASP.NET Core?";
-        }
-        if (category.Contains("SQL", StringComparison.OrdinalIgnoreCase))
-        {
-            return "How would that impact performance and execution plans if the table had millions of rows?";
-        }
-        if (category.Contains("React", StringComparison.OrdinalIgnoreCase))
-        {
-            return "How does that prevent unnecessary re-renders in a complex React component tree?";
-        }
-        return "Could you elaborate further on the internal working and potential edge cases of that approach?";
-    }
-
     private static AIAnswerResponseModel EvaluateWithEngine(string question, string answer, int count, string? idealAnswer = null)
     {
         var words = answer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        decimal techScore = words >= 25 ? 8.8m : words >= 15 ? 7.8m : words >= 8 ? 6.5m : 4.5m;
-        decimal commScore = words >= 25 ? 8.5m : words >= 15 ? 7.5m : words >= 8 ? 6.0m : 4.0m;
+        var coveredConcepts = new List<string>();
+        var missedConcepts = new List<string>();
+        string conceptStatus;
+        decimal techScore;
 
+        if (!string.IsNullOrWhiteSpace(idealAnswer))
+        {
+            var keywords = ExtractKeyConcepts(idealAnswer);
+            var lowerAnswer = answer.ToLowerInvariant();
+            foreach (var kw in keywords)
+            {
+                if (lowerAnswer.Contains(kw.ToLowerInvariant()))
+                    coveredConcepts.Add(kw);
+                else
+                    missedConcepts.Add(kw);
+            }
+
+            double ratio = keywords.Count > 0 ? (double)coveredConcepts.Count / keywords.Count : (words >= 12 ? 0.8 : 0.4);
+            if (ratio >= 0.6)
+            {
+                conceptStatus = "Correct";
+                techScore = Math.Clamp((decimal)(7.5 + ratio * 2.0), 7.5m, 9.5m);
+            }
+            else if (ratio >= 0.25 || words >= 12)
+            {
+                conceptStatus = "Partial";
+                techScore = Math.Clamp((decimal)(5.0 + ratio * 3.0), 5.0m, 7.2m);
+            }
+            else
+            {
+                conceptStatus = "Incorrect";
+                techScore = 3.5m;
+            }
+        }
+        else
+        {
+            techScore = words >= 25 ? 8.5m : words >= 15 ? 7.5m : words >= 8 ? 6.2m : 4.2m;
+            conceptStatus = techScore >= 7.5m ? "Correct" : techScore >= 5.5m ? "Partial" : "Incorrect";
+        }
+
+        // Lightweight English grammar mistake checks for offline fallback
         var grammarMistakes = new List<string>();
-        if (words < 8) grammarMistakes.Add("Sentence was too brief. Form complete professional thoughts with subject, verb, and object.");
-        if (answer.Length > 0 && !char.IsUpper(answer.TrimStart()[0])) grammarMistakes.Add("Begin spoken sentences with clear capitalization.");
+        var suggestions = new List<string>();
 
-        string englishSuggestion = grammarMistakes.Count > 0
-            ? "Tip: Frame your answer starting with a strong subject: 'In .NET, this feature enables...' rather than informal phrases."
-            : "Great fluency! Keep maintaining this steady cadence and professional vocabulary.";
+        if (Regex.IsMatch(answer, @"\buse to\b", RegexOptions.IgnoreCase) &&
+            !Regex.IsMatch(answer, @"\b(did|didn't|did not)\s+use to\b", RegexOptions.IgnoreCase))
+        {
+            grammarMistakes.Add("Used 'use to' without 'did': change 'use to' -> 'used to' when describing a past habit or state.");
+            suggestions.Add("Rule ('used to' vs 'use to'): Use 'used to' in normal past statements (e.g., 'I used to build APIs'). Use 'use to' ONLY after 'did' or 'didn't' (e.g., 'Did you use to...').");
+        }
+
+        if (Regex.IsMatch(answer, @"\bI is\b|\bhe are\b|\bshe are\b|\bthey was\b|\bwe was\b", RegexOptions.IgnoreCase))
+        {
+            grammarMistakes.Add("Subject-verb mismatch detected (e.g., 'I is' -> 'I am', 'they was' -> 'they were').");
+            suggestions.Add("Match singular subjects with singular verbs ('I am', 'he/she is', 'they were').");
+        }
+
+        if (Regex.IsMatch(answer, @"\bdidn't\s+(made|went|did|had|wrote|used)\b", RegexOptions.IgnoreCase))
+        {
+            grammarMistakes.Add("Used past-tense verb after 'didn't' (e.g., 'didn't made' -> 'didn't make').");
+            suggestions.Add("After 'did' or 'didn't', always use the base form (V1) of the verb.");
+        }
+
+        if (words < 8)
+        {
+            grammarMistakes.Add("Answer was very short; form complete sentences with subject + verb + object.");
+        }
+
+        decimal commScore = Math.Max(4.0m, (words >= 20 ? 8.2m : words >= 10 ? 7.0m : 5.5m) - (grammarMistakes.Count * 0.7m));
+
+        string englishSuggestion = suggestions.Count > 0
+            ? string.Join(" ", suggestions)
+            : (grammarMistakes.Count > 0
+                ? "Frame your answer with a clear subject and verb, e.g., 'In my previous project, I implemented...'"
+                : "Good sentence clarity! Continue speaking in complete, confident sentences.");
 
         string feedback = !string.IsNullOrWhiteSpace(idealAnswer)
-            ? $"Evaluated against ideal answer from notes. {(words >= 15 ? "Matched key technical principles." : "Expand on the specific keywords from your reference answer.")}"
-            : (words >= 15 ? "Good technical explanation! Covered the primary concepts and trade-offs clearly." : "Your answer touches on the concept, but in an interview setting, expand with concrete examples.");
+            ? $"Concept Status: {conceptStatus}. Matched {coveredConcepts.Count} key point(s) from your uploaded reference answer" +
+              (missedConcepts.Count > 0 ? $"; missed: {string.Join(", ", missedConcepts.Take(4))}." : ".")
+            : (words >= 15 ? "Good technical explanation covering the main idea." : "Your answer touches on the concept, but expand with specific technical details and an example.");
 
         return new AIAnswerResponseModel
         {
-            TechnicalScore = techScore,
-            CommunicationScore = commScore,
+            TechnicalScore = Math.Round(techScore, 1),
+            CommunicationScore = Math.Round(commScore, 1),
+            ConceptStatus = conceptStatus,
+            CoveredConcepts = coveredConcepts.Take(5).ToList(),
+            MissedConcepts = missedConcepts.Take(5).ToList(),
             CorrectedEnglish = words > 0
-                ? $"In my project experience, {answer.Trim().ToLowerInvariant().TrimEnd('.')}."
+                ? char.ToUpperInvariant(answer.Trim()[0]) + answer.Trim().Substring(1).TrimEnd('.') + "."
                 : (!string.IsNullOrWhiteSpace(idealAnswer) ? idealAnswer : "A strong response begins by directly stating the core technical definition."),
             TechnicalFeedback = feedback,
             GrammarMistakes = grammarMistakes,
             EnglishSuggestion = englishSuggestion,
             SessionComplete = false
         };
+    }
+
+    private static List<string> ExtractKeyConcepts(string idealAnswer)
+    {
+        var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "the","and","for","with","that","this","from","into","have","has","are","was","were",
+            "can","could","will","would","should","about","which","when","where","used","using",
+            "use","between","only","also","more","than","such","they","their","there","what"
+        };
+
+        return Regex.Matches(idealAnswer, @"[A-Za-z0-9#+.]{3,}")
+            .Select(m => m.Value.Trim('.'))
+            .Where(w => !stopWords.Contains(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToList();
+    }
+
+    private static List<EnglishLearningTopicModel> BuildFallbackEnglishLearningPlan(List<QuestionReviewModel> reviews)
+    {
+        var plan = new List<EnglishLearningTopicModel>();
+        var allMistakes = reviews.SelectMany(r => r.GrammarMistakes).ToList();
+
+        if (allMistakes.Any(m => m.Contains("use to", StringComparison.OrdinalIgnoreCase)))
+        {
+            plan.Add(new EnglishLearningTopicModel
+            {
+                Topic = "\"used to\" vs \"use to\"",
+                RuleExplanation = "Use 'used to' (with -d) for past habits or past situations. Use 'use to' (without -d) only when 'did' or 'didn't' is already in the sentence.",
+                WhenToUse = "Statement: 'I used to work with Web API.' | Question/Negative: 'Did you use to work there?' / 'I didn't use to use async.'",
+                MistakeExample = "I use to write stored procedures.",
+                CorrectedExample = "I used to write stored procedures."
+            });
+        }
+
+        foreach (var review in reviews)
+        {
+            if (review.GrammarMistakes.Count > 0 && plan.Count < 4)
+            {
+                plan.Add(new EnglishLearningTopicModel
+                {
+                    Topic = $"Sentence Correction (Q#{review.QuestionOrder})",
+                    RuleExplanation = review.EnglishSuggestion ?? "Review verb tense and sentence structure in this answer.",
+                    WhenToUse = "Speak in complete subject + verb + object sentences and keep your tense consistent.",
+                    MistakeExample = review.UserAnswer,
+                    CorrectedExample = review.CorrectedEnglish
+                });
+            }
+        }
+
+        if (plan.Count == 0)
+        {
+            plan.Add(new EnglishLearningTopicModel
+            {
+                Topic = "Interview Phrasing & Clarity",
+                RuleExplanation = "No major grammar errors were detected. Focus on crisp transition words like 'First', 'For example', and 'As a result'.",
+                WhenToUse = "Use structured connectors when moving from definition to real project examples.",
+                MistakeExample = null,
+                CorrectedExample = "In my project, I used dependency injection to keep services loosely coupled and easy to unit test."
+            });
+        }
+
+        return plan;
     }
 }

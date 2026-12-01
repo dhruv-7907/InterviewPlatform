@@ -62,9 +62,10 @@ BEGIN
     CREATE TABLE InterviewSessions (
         SessionId       INT IDENTITY(1,1) PRIMARY KEY,
         UserId          INT           NOT NULL FOREIGN KEY REFERENCES Users(UserId),
-        SessionType     NVARCHAR(20)  NOT NULL,             -- Morning | Evening
-        Category        NVARCHAR(50)  NULL,                 -- Optional focus category
-        StartTime       DATETIME2     NOT NULL,
+        SessionType      NVARCHAR(20)  NOT NULL,             -- Morning | Evening
+        Category         NVARCHAR(50)  NULL,                 -- Optional focus category
+        PracticeStatuses NVARCHAR(200) NULL,                 -- Optional comma-separated status filter
+        StartTime        DATETIME2     NOT NULL,
         EndTime         DATETIME2     NULL,
         DurationMinutes INT           NULL,
         Status          NVARCHAR(20)  NOT NULL DEFAULT 'InProgress', -- InProgress | Completed | Abandoned
@@ -87,6 +88,12 @@ BEGIN
         FollowUpText       NVARCHAR(MAX)  NULL,             -- If this was a follow-up, the follow-up text
         UserAnswer         NVARCHAR(MAX)  NULL,
         AIFeedback         NVARCHAR(MAX)  NULL,
+        ConceptStatus      NVARCHAR(30)   NULL,             -- Correct | Partial | Incorrect
+        CoveredConcepts    NVARCHAR(MAX)  NULL,             -- JSON array of covered key points
+        MissedConcepts     NVARCHAR(MAX)  NULL,             -- JSON array of missed key points
+        GrammarMistakes    NVARCHAR(MAX)  NULL,             -- JSON array of grammar mistakes
+        CorrectedEnglish   NVARCHAR(MAX)  NULL,             -- Fluent polished answer
+        EnglishSuggestion  NVARCHAR(MAX)  NULL,             -- Specific grammar coaching tip
         TechnicalScore     DECIMAL(4,2)   NULL,             -- 0.00 to 10.00
         CommunicationScore DECIMAL(4,2)   NULL,
         AskedAt            DATETIME2      NOT NULL DEFAULT GETDATE()
@@ -112,6 +119,7 @@ BEGIN
         StrongTopics          NVARCHAR(MAX) NULL,
         RecommendedTopics     NVARCHAR(MAX) NULL,
         SummaryFeedback       NVARCHAR(MAX) NULL,
+        EnglishLearningPlan   NVARCHAR(MAX) NULL,            -- JSON array of personalized English rules to learn
         CreatedAt             DATETIME2     NOT NULL DEFAULT GETDATE()
     );
     PRINT 'Table Evaluations created.';

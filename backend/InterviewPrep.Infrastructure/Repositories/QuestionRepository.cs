@@ -167,90 +167,79 @@ public class QuestionRepository : IQuestionRepository
         int currentSessionId,
         IEnumerable<string>? categories,
         string difficultyLevel,
-        string questionType)
+        string questionType,
+        IEnumerable<string>? practiceStatuses = null)
     {
         using var conn = _context.CreateConnection();
         var catList = categories?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
         bool filterCategories = catList != null && catList.Count > 0;
         string catClause = filterCategories ? "AND q.Category IN @Categories" : "";
 
-        // 1. Try matching category list, difficulty, questionType never asked to this user
-        string sqlTier1 = $@"
-            SELECT TOP 1 q.*
-            FROM Questions q
-            WHERE q.IsActive = 1
-              AND q.QuestionType = @QuestionType
-              AND q.DifficultyLevel = @DifficultyLevel
-              {catClause}
+        var statusList = practiceStatuses?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        bool filterStatuses = statusList != null && statusList.Count > 0;
+        string statusClause = filterStatuses ? "AND q.PracticeStatus IN @PracticeStatuses" : "";
+
+        // Prioritize uploaded/unpracticed questions first, then random within priority
+        const string orderBy = @"
+            ORDER BY
+                CASE q.PracticeStatus
+                    WHEN 'InterviewMaPuchay' THEN 0
+                    WHEN 'NotPracticed'      THEN 1
+                    ELSE 2
+                END,
+                NEWID()";
+
+        const string notAskedForUser = @"
               AND q.QuestionId NOT IN (
                   SELECT sq.QuestionId
                   FROM SessionQuestions sq
                   INNER JOIN InterviewSessions s ON sq.SessionId = s.SessionId
                   WHERE s.UserId = @UserId
-              )
-            ORDER BY NEWID()";
+              )";
 
-        var question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier1, new
-        {
-            UserId = userId,
-            Categories = catList,
-            DifficultyLevel = difficultyLevel,
-            QuestionType = questionType
-        });
-
-        if (question != null) return question;
-
-        // 2. Try matching questionType across any difficulty never asked to this user
-        string sqlTier2 = $@"
-            SELECT TOP 1 q.*
-            FROM Questions q
-            WHERE q.IsActive = 1
-              AND q.QuestionType = @QuestionType
-              {catClause}
-              AND q.QuestionId NOT IN (
-                  SELECT sq.QuestionId
-                  FROM SessionQuestions sq
-                  INNER JOIN InterviewSessions s ON sq.SessionId = s.SessionId
-                  WHERE s.UserId = @UserId
-              )
-            ORDER BY NEWID()";
-
-        question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier2, new
-        {
-            UserId = userId,
-            Categories = catList,
-            QuestionType = questionType
-        });
-
-        if (question != null) return question;
-
-        // 3. Fallback: if all user questions exhausted, pick unasked in current session
-        string sqlTier3 = $@"
-            SELECT TOP 1 q.*
-            FROM Questions q
-            WHERE q.IsActive = 1
-              AND (@QuestionType IS NULL OR q.QuestionType = @QuestionType)
-              {catClause}
+        const string notAskedInSession = @"
               AND q.QuestionId NOT IN (
                   SELECT sq.QuestionId FROM SessionQuestions sq WHERE sq.SessionId = @CurrentSessionId
-              )
-            ORDER BY NEWID()";
+              )";
 
-        question = await conn.QuerySingleOrDefaultAsync<Question>(sqlTier3, new
+        // Tiered selection:
+        // 1-3: Never asked to this user in ANY session (exact -> any difficulty -> any type)
+        // 4-5: Fallback to questions never asked in THIS current session (matching type -> any type)
+        var tierConditions = new[]
         {
+            $"AND q.QuestionType = @QuestionType AND q.DifficultyLevel = @DifficultyLevel {notAskedForUser}",
+            $"AND q.QuestionType = @QuestionType {notAskedForUser}",
+            notAskedForUser,
+            $"AND q.QuestionType = @QuestionType {notAskedInSession}",
+            notAskedInSession
+        };
+
+        var parameters = new
+        {
+            UserId = userId,
             CurrentSessionId = currentSessionId,
             Categories = catList,
+            PracticeStatuses = statusList,
+            DifficultyLevel = difficultyLevel,
             QuestionType = questionType
-        });
+        };
 
-        if (question != null) return question;
+        foreach (var tierCondition in tierConditions)
+        {
+            string sql = $@"
+                SELECT TOP 1 q.*
+                FROM Questions q
+                WHERE q.IsActive = 1
+                  {catClause}
+                  {statusClause}
+                  {tierCondition}
+                {orderBy}";
 
-        // 4. Absolute fallback: any active question matching category or any
-        string sqlTier4 = filterCategories
-            ? "SELECT TOP 1 * FROM Questions WHERE IsActive = 1 AND Category IN @Categories ORDER BY NEWID()"
-            : "SELECT TOP 1 * FROM Questions WHERE IsActive = 1 ORDER BY NEWID()";
+            var question = await conn.QuerySingleOrDefaultAsync<Question>(sql, parameters);
+            if (question != null) return question;
+        }
 
-        return await conn.QuerySingleOrDefaultAsync<Question>(sqlTier4, new { Categories = catList });
+        return null;
     }
 
     /// <inheritdoc />

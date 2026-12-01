@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InterviewPrep.Core.Interfaces.Repositories;
 using InterviewPrep.Core.Interfaces.Services;
 using InterviewPrep.Core.Models;
@@ -44,9 +45,25 @@ public class EvaluationService : IEvaluationService
             StrongTopics         = eval.StrongTopics?.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList() ?? new(),
             RecommendedTopics    = eval.RecommendedTopics?.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList() ?? new(),
             SummaryFeedback      = eval.SummaryFeedback ?? string.Empty,
+            EnglishLearningPlan  = DeserializeLearningPlan(eval.EnglishLearningPlan),
             CreatedAt            = eval.CreatedAt,
             Questions            = questionReviews.ToList()
         };
+    }
+
+    private static List<EnglishLearningTopicModel> DeserializeLearningPlan(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try
+        {
+            return JsonSerializer.Deserialize<List<EnglishLearningTopicModel>>(
+                json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+        }
+        catch
+        {
+            return new();
+        }
     }
 
     /// <inheritdoc />

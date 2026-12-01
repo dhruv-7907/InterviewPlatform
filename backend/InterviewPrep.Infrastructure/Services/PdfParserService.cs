@@ -17,12 +17,14 @@ public class PdfParserService : IPdfParserService
 {
     private readonly HttpClient _httpClient;
     private readonly string? _apiKey;
+    private readonly string _model;
     private readonly ILogger<PdfParserService> _logger;
 
     public PdfParserService(HttpClient httpClient, IConfiguration config, ILogger<PdfParserService> logger)
     {
         _httpClient = httpClient;
         _apiKey = config["Gemini:ApiKey"];
+        _model = string.IsNullOrWhiteSpace(config["Gemini:Model"]) ? "gemini-3.8-flash" : config["Gemini:Model"]!;
         _logger = logger;
     }
 
@@ -140,7 +142,7 @@ Extract all questions and answers now into JSON array format:";
             }
         };
 
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={_apiKey}";
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent?key={_apiKey}";
         var json = JsonSerializer.Serialize(requestBody);
         var content = new StringContent(json, Encoding.UTF8, "application/json");
 

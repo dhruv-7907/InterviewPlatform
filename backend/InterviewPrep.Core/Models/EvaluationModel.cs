@@ -19,12 +19,39 @@ public class EvaluationModel
     public List<string> StrongTopics { get; set; } = new();
     public List<string> RecommendedTopics { get; set; } = new();
     public string SummaryFeedback { get; set; } = string.Empty;
+    public List<EnglishLearningTopicModel> EnglishLearningPlan { get; set; } = new();
     public DateTime CreatedAt { get; set; }
 
     /// <summary>
     /// All questions and candidate answers with feedback for full interview review.
     /// </summary>
     public List<QuestionReviewModel> Questions { get; set; } = new();
+}
+
+/// <summary>
+/// Personalized English grammar/usage lesson extracted from the candidate's spoken answers.
+/// </summary>
+public class EnglishLearningTopicModel
+{
+    public string Topic { get; set; } = string.Empty;
+    public string RuleExplanation { get; set; } = string.Empty;
+    public string WhenToUse { get; set; } = string.Empty;
+    public string? MistakeExample { get; set; }
+    public string? CorrectedExample { get; set; }
+}
+
+/// <summary>
+/// Input item passed to session-level evaluation synthesis.
+/// </summary>
+public class SessionQuestionEvalInput
+{
+    public string Question { get; set; } = string.Empty;
+    public string Answer { get; set; } = string.Empty;
+    public string? IdealAnswer { get; set; }
+    public string? ConceptStatus { get; set; }
+    public decimal TechnicalScore { get; set; }
+    public decimal CommunicationScore { get; set; }
+    public List<string> GrammarMistakes { get; set; } = new();
 }
 
 /// <summary>
@@ -45,6 +72,12 @@ public class QuestionReviewModel
     public string? FollowUpText { get; set; }
     public string? UserAnswer { get; set; }
     public string? AIFeedback { get; set; }
+    public string? ConceptStatus { get; set; }
+    public List<string> CoveredConcepts { get; set; } = new();
+    public List<string> MissedConcepts { get; set; } = new();
+    public List<string> GrammarMistakes { get; set; } = new();
+    public string? CorrectedEnglish { get; set; }
+    public string? EnglishSuggestion { get; set; }
     public decimal? TechnicalScore { get; set; }
     public decimal? CommunicationScore { get; set; }
 }

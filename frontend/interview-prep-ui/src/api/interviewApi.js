@@ -1,7 +1,7 @@
 import axiosInstance from '../utils/axiosInstance';
 
 export const interviewApi = {
-  startSession: async (sessionType = 'Morning', categoryOrCategories = null) => {
+  startSession: async (sessionType = 'Morning', categoryOrCategories = null, practiceStatuses = null) => {
     let payload = { sessionType };
     if (Array.isArray(categoryOrCategories)) {
       payload.categories = categoryOrCategories;
@@ -9,6 +9,9 @@ export const interviewApi = {
     } else if (typeof categoryOrCategories === 'string' && categoryOrCategories !== 'All Categories') {
       payload.category = categoryOrCategories;
       payload.categories = [categoryOrCategories];
+    }
+    if (Array.isArray(practiceStatuses) && practiceStatuses.length > 0) {
+      payload.practiceStatuses = practiceStatuses;
     }
     const res = await axiosInstance.post('/api/interview/start', payload);
     return res.data;

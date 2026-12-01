@@ -20,9 +20,9 @@ public interface IAIService
         string? idealAnswer = null);
 
     /// <summary>
-    /// Generates a final session evaluation summary from all Q&amp;A pairs.
+    /// Generates a final session evaluation summary and personalized English learning plan from all Q&amp;A pairs.
     /// </summary>
     Task<EvaluationModel> GenerateSessionEvaluationAsync(
-        List<(string Question, string Answer, decimal TechnicalScore, decimal CommunicationScore)> qaPairs,
+        List<SessionQuestionEvalInput> qaPairs,
         string category);
 }

@@ -12,6 +12,8 @@ public class StartInterviewModel
 
     public string? Category { get; set; }
     public List<string>? Categories { get; set; }
+    public string? PracticeStatus { get; set; }
+    public List<string>? PracticeStatuses { get; set; }
 }
 
 /// <summary>
@@ -55,6 +57,9 @@ public class AIAnswerResponseModel
     public decimal CommunicationScore { get; set; }
     public string CorrectedEnglish { get; set; } = string.Empty;
     public string TechnicalFeedback { get; set; } = string.Empty;
+    public string ConceptStatus { get; set; } = "Partial";
+    public List<string> CoveredConcepts { get; set; } = new();
+    public List<string> MissedConcepts { get; set; } = new();
     public List<string> GrammarMistakes { get; set; } = new();
     public string? EnglishSuggestion { get; set; }
     public bool SessionComplete { get; set; }

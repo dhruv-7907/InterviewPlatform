@@ -13,6 +13,12 @@ public class SessionQuestion
     public string? FollowUpText { get; set; }
     public string? UserAnswer { get; set; }
     public string? AIFeedback { get; set; }
+    public string? ConceptStatus { get; set; }
+    public string? CoveredConcepts { get; set; }
+    public string? MissedConcepts { get; set; }
+    public string? GrammarMistakes { get; set; }
+    public string? CorrectedEnglish { get; set; }
+    public string? EnglishSuggestion { get; set; }
     public decimal? TechnicalScore { get; set; }
     public decimal? CommunicationScore { get; set; }
     public DateTime AskedAt { get; set; }

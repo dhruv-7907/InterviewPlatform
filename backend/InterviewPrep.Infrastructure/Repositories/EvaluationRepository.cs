@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dapper;
 using InterviewPrep.Core.Entities;
 using InterviewPrep.Core.Interfaces.Repositories;
@@ -25,12 +26,12 @@ public class EvaluationRepository : IEvaluationRepository
             INSERT INTO Evaluations
                 (SessionId, TechnicalScore, GrammarScore, CommunicationScore,
                  AnswerStructureScore, PracticalScore, OverallScore,
-                 WeakTopics, StrongTopics, RecommendedTopics, SummaryFeedback)
+                 WeakTopics, StrongTopics, RecommendedTopics, SummaryFeedback, EnglishLearningPlan)
             OUTPUT INSERTED.EvaluationId
             VALUES
                 (@SessionId, @TechnicalScore, @GrammarScore, @CommunicationScore,
                  @AnswerStructureScore, @PracticalScore, @OverallScore,
-                 @WeakTopics, @StrongTopics, @RecommendedTopics, @SummaryFeedback)";
+                 @WeakTopics, @StrongTopics, @RecommendedTopics, @SummaryFeedback, @EnglishLearningPlan)";
 
         using var conn = _context.CreateConnection();
         return await conn.ExecuteScalarAsync<int>(sql, evaluation);
@@ -76,6 +77,12 @@ public class EvaluationRepository : IEvaluationRepository
                 sq.FollowUpText,
                 sq.UserAnswer,
                 sq.AIFeedback,
+                sq.ConceptStatus,
+                sq.CoveredConcepts,
+                sq.MissedConcepts,
+                sq.GrammarMistakes,
+                sq.CorrectedEnglish,
+                sq.EnglishSuggestion,
                 sq.TechnicalScore,
                 sq.CommunicationScore
             FROM SessionQuestions sq
@@ -84,7 +91,69 @@ public class EvaluationRepository : IEvaluationRepository
             ORDER BY sq.QuestionOrder";
 
         using var conn = _context.CreateConnection();
-        return await conn.QueryAsync<QuestionReviewModel>(sql, new { SessionId = sessionId });
+        var rows = await conn.QueryAsync<QuestionReviewRow>(sql, new { SessionId = sessionId });
+        return rows.Select(r => new QuestionReviewModel
+        {
+            SessionQuestionId  = r.SessionQuestionId,
+            QuestionOrder      = r.QuestionOrder,
+            QuestionText       = r.QuestionText,
+            Category           = r.Category,
+            DifficultyLevel    = r.DifficultyLevel,
+            QuestionType       = r.QuestionType,
+            CodeSnippet        = r.CodeSnippet,
+            ExpectedOutput     = r.ExpectedOutput,
+            IdealAnswer        = r.IdealAnswer,
+            IsFollowUp         = r.IsFollowUp,
+            FollowUpText       = r.FollowUpText,
+            UserAnswer         = r.UserAnswer,
+            AIFeedback         = r.AIFeedback,
+            ConceptStatus      = r.ConceptStatus,
+            CoveredConcepts    = DeserializeStringList(r.CoveredConcepts),
+            MissedConcepts     = DeserializeStringList(r.MissedConcepts),
+            GrammarMistakes    = DeserializeStringList(r.GrammarMistakes),
+            CorrectedEnglish   = r.CorrectedEnglish,
+            EnglishSuggestion  = r.EnglishSuggestion,
+            TechnicalScore     = r.TechnicalScore,
+            CommunicationScore = r.CommunicationScore
+        }).ToList();
+    }
+
+    private static List<string> DeserializeStringList(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new List<string>();
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(json) ?? new List<string>();
+        }
+        catch
+        {
+            return new List<string>();
+        }
+    }
+
+    private sealed class QuestionReviewRow
+    {
+        public int SessionQuestionId { get; set; }
+        public int QuestionOrder { get; set; }
+        public string QuestionText { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string DifficultyLevel { get; set; } = string.Empty;
+        public string QuestionType { get; set; } = string.Empty;
+        public string? CodeSnippet { get; set; }
+        public string? ExpectedOutput { get; set; }
+        public string? IdealAnswer { get; set; }
+        public bool IsFollowUp { get; set; }
+        public string? FollowUpText { get; set; }
+        public string? UserAnswer { get; set; }
+        public string? AIFeedback { get; set; }
+        public string? ConceptStatus { get; set; }
+        public string? CoveredConcepts { get; set; }
+        public string? MissedConcepts { get; set; }
+        public string? GrammarMistakes { get; set; }
+        public string? CorrectedEnglish { get; set; }
+        public string? EnglishSuggestion { get; set; }
+        public decimal? TechnicalScore { get; set; }
+        public decimal? CommunicationScore { get; set; }
     }
 
     /// <inheritdoc />

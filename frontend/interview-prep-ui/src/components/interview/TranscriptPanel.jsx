@@ -95,9 +95,24 @@ export const TranscriptPanel = ({
                   {/* Detailed Technical & English Grammar Feedback */}
                   {msg.feedback && (
                     <div className="mt-3 pt-2 border-top border-secondary-subtle small">
-                      {/* Scores */}
-                      {(msg.feedback.technicalScore !== undefined || msg.feedback.communicationScore !== undefined) && (
+                      {/* Scores & Concept Status */}
+                      {(msg.feedback.technicalScore !== undefined ||
+                        msg.feedback.communicationScore !== undefined ||
+                        msg.feedback.conceptStatus) && (
                         <div className="d-flex flex-wrap gap-2 mb-2 fw-semibold">
+                          {msg.feedback.conceptStatus && (
+                            <span
+                              className={`badge border py-1 px-2 ${
+                                msg.feedback.conceptStatus === 'Correct'
+                                  ? 'bg-success bg-opacity-10 text-success border-success-subtle'
+                                  : msg.feedback.conceptStatus === 'Partial'
+                                  ? 'bg-warning bg-opacity-10 text-warning-emphasis border-warning-subtle'
+                                  : 'bg-danger bg-opacity-10 text-danger border-danger-subtle'
+                              }`}
+                            >
+                              Concept: {msg.feedback.conceptStatus}
+                            </span>
+                          )}
                           {msg.feedback.technicalScore !== undefined && (
                             <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle py-1 px-2">
                               Technical: {msg.feedback.technicalScore}/10

@@ -17,5 +17,6 @@ public class Evaluation
     public string? StrongTopics { get; set; }
     public string? RecommendedTopics { get; set; }
     public string? SummaryFeedback { get; set; }
+    public string? EnglishLearningPlan { get; set; }
     public DateTime CreatedAt { get; set; }
 }

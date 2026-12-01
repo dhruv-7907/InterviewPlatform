@@ -19,6 +19,9 @@ import {
   Clock,
   Mic,
   Star,
+  Sparkles,
+  Languages,
+  Lightbulb,
 } from 'lucide-react';
 
 export const EvaluationPage = () => {
@@ -97,6 +100,19 @@ export const EvaluationPage = () => {
     if (overall >= 5.5)
       return { label: 'Developing (Focus on English Fluency & STAR)', color: 'text-warning' };
     return { label: 'Needs Practice (Review Core Fundamentals)', color: 'text-danger' };
+  };
+
+  const getConceptBadge = (status) => {
+    switch ((status || '').toLowerCase()) {
+      case 'correct':
+        return { label: 'Concept Correct', cls: 'bg-success bg-opacity-10 text-success border-success-subtle' };
+      case 'partial':
+        return { label: 'Partially Correct', cls: 'bg-warning bg-opacity-10 text-warning-emphasis border-warning-subtle' };
+      case 'incorrect':
+        return { label: 'Concept Incorrect', cls: 'bg-danger bg-opacity-10 text-danger border-danger-subtle' };
+      default:
+        return null;
+    }
   };
 
   if (loading) {
@@ -383,6 +399,67 @@ export const EvaluationPage = () => {
         </div>
       </div>
 
+      {/* Personalized English Learning Plan */}
+      {evaluation.englishLearningPlan?.length > 0 && (
+        <div className="card shadow-sm border-0 p-4 bg-white mb-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                <Languages size={22} className="text-primary" />
+                What You Need to Learn in English (Based on Your Spoken Answers)
+              </h5>
+              <p className="text-secondary small mb-0">
+                Specific grammar rules and &quot;when to use&quot; tips detected from this interview session.
+              </p>
+            </div>
+            <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">
+              {evaluation.englishLearningPlan.length} Focus {evaluation.englishLearningPlan.length === 1 ? 'Topic' : 'Topics'}
+            </span>
+          </div>
+
+          <div className="row g-3">
+            {evaluation.englishLearningPlan.map((item, idx) => (
+              <div key={idx} className="col-12 col-lg-6">
+                <div className="p-3 rounded-3 border bg-light h-100 d-flex flex-column gap-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <span className="badge bg-primary">{idx + 1}</span>
+                    <h6 className="fw-bold text-dark mb-0">{item.topic}</h6>
+                  </div>
+
+                  {item.ruleExplanation && (
+                    <p className="small text-dark mb-0">{item.ruleExplanation}</p>
+                  )}
+
+                  {item.whenToUse && (
+                    <div className="p-2 rounded bg-white border small text-secondary">
+                      <strong className="text-primary d-inline-flex align-items-center gap-1 me-1">
+                        <Lightbulb size={14} /> When to use:
+                      </strong>
+                      {item.whenToUse}
+                    </div>
+                  )}
+
+                  {(item.mistakeExample || item.correctedExample) && (
+                    <div className="d-flex flex-column gap-1 mt-auto pt-1 small">
+                      {item.mistakeExample && (
+                        <div className="p-2 rounded bg-danger bg-opacity-10 border border-danger-subtle text-danger">
+                          <strong>You said:</strong> &quot;{item.mistakeExample}&quot;
+                        </div>
+                      )}
+                      {item.correctedExample && (
+                        <div className="p-2 rounded bg-success bg-opacity-10 border border-success-subtle text-success">
+                          <strong>Say instead:</strong> &quot;{item.correctedExample}&quot;
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Question-by-Question Deep Review */}
       <div className="card shadow-sm border-0 p-4 bg-white">
         <h5 className="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
@@ -396,6 +473,7 @@ export const EvaluationPage = () => {
           <div className="d-flex flex-column gap-3">
             {evaluation.questions?.map((q, idx) => {
               const isExpanded = expandedQuestions[q.questionOrder] !== false; // default open
+              const conceptBadge = getConceptBadge(q.conceptStatus);
               return (
                 <div key={idx} className="card border rounded-3 overflow-hidden">
                   <div
@@ -407,6 +485,11 @@ export const EvaluationPage = () => {
                       <span className="badge bg-primary">Q#{q.questionOrder}</span>
                       <span className="badge bg-secondary-subtle text-secondary">{q.category}</span>
                       <span className="badge bg-light text-dark border">{q.difficultyLevel}</span>
+                      {conceptBadge && (
+                        <span className={`badge border fw-semibold ${conceptBadge.cls}`}>
+                          {conceptBadge.label}
+                        </span>
+                      )}
                       {q.isFollowUp && (
                         <span className="badge bg-warning text-dark">Follow-Up Question</span>
                       )}
@@ -415,10 +498,15 @@ export const EvaluationPage = () => {
                       </span>
                     </div>
 
-                    <div className="d-flex align-items-center gap-3">
-                      {q.technicalScore !== null && (
+                    <div className="d-flex align-items-center gap-2">
+                      {q.technicalScore !== null && q.technicalScore !== undefined && (
                         <span className={`badge border fw-bold ${getScoreBadgeClass(q.technicalScore)}`}>
-                          Tech: {q.technicalScore}/10
+                          Concept: {q.technicalScore}/10
+                        </span>
+                      )}
+                      {q.communicationScore !== null && q.communicationScore !== undefined && (
+                        <span className={`badge border fw-bold ${getScoreBadgeClass(q.communicationScore)}`}>
+                          English: {q.communicationScore}/10
                         </span>
                       )}
                       {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -448,16 +536,94 @@ export const EvaluationPage = () => {
                         </p>
                       </div>
 
-                      {/* AI Technical Feedback */}
-                      {q.aiFeedback && (
+                      {/* Concept Verification Against Reference Answer */}
+                      {(q.aiFeedback || q.coveredConcepts?.length > 0 || q.missedConcepts?.length > 0) && (
                         <div className="mb-3 p-3 bg-primary bg-opacity-10 rounded border border-primary-subtle">
-                          <div className="d-flex align-items-center gap-2 mb-1">
-                            <Bot size={16} className="text-primary" />
-                            <strong className="small text-primary">Interviewer Feedback & Corrections:</strong>
+                          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div className="d-flex align-items-center gap-2">
+                              <Bot size={16} className="text-primary" />
+                              <strong className="small text-primary">Concept Check (vs. Reference Answer):</strong>
+                            </div>
+                            {conceptBadge && (
+                              <span className={`badge border ${conceptBadge.cls}`}>{conceptBadge.label}</span>
+                            )}
                           </div>
-                          <p className="mb-0 text-dark small" style={{ whiteSpace: 'pre-line' }}>
-                            {q.aiFeedback}
-                          </p>
+                          {q.aiFeedback && (
+                            <p className="mb-2 text-dark small" style={{ whiteSpace: 'pre-line' }}>
+                              {q.aiFeedback}
+                            </p>
+                          )}
+                          {(q.coveredConcepts?.length > 0 || q.missedConcepts?.length > 0) && (
+                            <div className="row g-2 mt-1">
+                              {q.coveredConcepts?.length > 0 && (
+                                <div className="col-md-6">
+                                  <div className="p-2 rounded bg-white border small">
+                                    <strong className="text-success d-block mb-1">Concepts Covered:</strong>
+                                    <ul className="mb-0 ps-3 text-dark">
+                                      {q.coveredConcepts.map((c, cIdx) => (
+                                        <li key={cIdx}>{c}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </div>
+                              )}
+                              {q.missedConcepts?.length > 0 && (
+                                <div className="col-md-6">
+                                  <div className="p-2 rounded bg-white border small">
+                                    <strong className="text-warning-emphasis d-block mb-1">Key Points Missed:</strong>
+                                    <ul className="mb-0 ps-3 text-dark">
+                                      {q.missedConcepts.map((m, mIdx) => (
+                                        <li key={mIdx}>{m}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* English Grammar Mistakes & Coaching */}
+                      {(q.grammarMistakes?.length > 0 || q.correctedEnglish || q.englishSuggestion) && (
+                        <div className="mb-3 p-3 rounded border border-warning-subtle bg-warning bg-opacity-10">
+                          <div className="d-flex align-items-center gap-2 mb-2">
+                            <Languages size={16} className="text-warning-emphasis" />
+                            <strong className="small text-dark">English Mistake Analysis &amp; Better Phrasing:</strong>
+                          </div>
+
+                          {q.grammarMistakes?.length > 0 ? (
+                            <div className="mb-2 p-2 rounded bg-danger bg-opacity-10 border border-danger-subtle small text-danger">
+                              <strong className="d-block mb-1">Mistakes Found in Your English:</strong>
+                              <ul className="mb-0 ps-3">
+                                {q.grammarMistakes.map((mistake, mIdx) => (
+                                  <li key={mIdx}>{mistake}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : (
+                            <div className="mb-2 small text-success fw-semibold">
+                              ✓ No major grammar mistakes detected in this answer.
+                            </div>
+                          )}
+
+                          {q.englishSuggestion && (
+                            <div className="mb-2 p-2 rounded bg-white border small text-dark">
+                              <strong className="text-primary d-inline-flex align-items-center gap-1 me-1">
+                                <Lightbulb size={14} /> Grammar Rule &amp; Suggestion:
+                              </strong>
+                              {q.englishSuggestion}
+                            </div>
+                          )}
+
+                          {q.correctedEnglish && (
+                            <div className="p-2 rounded bg-success bg-opacity-10 border border-success-subtle small text-dark">
+                              <strong className="text-success d-inline-flex align-items-center gap-1 me-1">
+                                <Sparkles size={14} /> Better Way to Say It in an Interview:
+                              </strong>
+                              <span className="fst-italic">&quot;{q.correctedEnglish}&quot;</span>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -466,7 +632,7 @@ export const EvaluationPage = () => {
                         <div className="p-3 bg-success bg-opacity-10 rounded border border-success-subtle">
                           <div className="d-flex align-items-center gap-2 mb-1">
                             <CheckCircle2 size={16} className="text-success" />
-                            <strong className="small text-success">Recommended Ideal Answer & Model Phrasing:</strong>
+                            <strong className="small text-success">Uploaded Reference / Ideal Answer:</strong>
                           </div>
                           <p className="mb-0 text-dark small" style={{ whiteSpace: 'pre-line' }}>
                             {q.idealAnswer}

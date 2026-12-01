@@ -8,6 +8,7 @@ import InterviewTimer from '../components/interview/InterviewTimer';
 import VoiceRecorder from '../components/interview/VoiceRecorder';
 import TranscriptPanel from '../components/interview/TranscriptPanel';
 import MultiSelectCategoryDropdown from '../components/interview/MultiSelectCategoryDropdown';
+import MultiSelectPracticeStatusDropdown from '../components/interview/MultiSelectPracticeStatusDropdown';
 import InterviewerPersonaStage, { PERSONAS } from '../components/interview/InterviewerPersonaStage';
 import {
   Square,
@@ -50,6 +51,7 @@ export const InterviewPage = () => {
   const [currentSessionQuestionId, setCurrentSessionQuestionId] = useState(null);
   const [sessionType, setSessionType] = useState('Morning');
   const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedPracticeStatuses, setSelectedPracticeStatuses] = useState([]);
 
   // Interviewer Persona State (Changes dynamically per interview)
   const [currentPersonaIndex, setCurrentPersonaIndex] = useState(0);
@@ -207,7 +209,8 @@ export const InterviewPage = () => {
 
       const response = await interviewApi.startSession(
         sessionType,
-        selectedCategories.length > 0 ? selectedCategories : null
+        selectedCategories.length > 0 ? selectedCategories : null,
+        selectedPracticeStatuses.length > 0 ? selectedPracticeStatuses : null
       );
 
       if (response.success && response.data) {
@@ -281,6 +284,7 @@ export const InterviewPage = () => {
           feedback: {
             technicalScore: aiData.technicalScore,
             communicationScore: aiData.communicationScore,
+            conceptStatus: aiData.conceptStatus,
             correctedEnglish: aiData.correctedEnglish,
             technicalFeedback: aiData.technicalFeedback,
             grammarMistakes: aiData.grammarMistakes || [],
@@ -706,7 +710,7 @@ export const InterviewPage = () => {
         <div className="d-flex justify-content-center py-4">
           <div
             className="card border bg-white text-center p-4 p-md-5 w-100"
-            style={{ maxWidth: '640px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(15, 23, 42, 0.04)' }}
+            style={{ maxWidth: '720px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(15, 23, 42, 0.04)' }}
           >
             <h2 className="fw-bold text-dark mb-2" style={{ fontSize: '1.85rem' }}>
               Voice interview
@@ -759,9 +763,9 @@ export const InterviewPage = () => {
               </select>
             </div>
 
-            {/* Session & Category Controls */}
+            {/* Session, Category & Practice Status Controls */}
             <div className="row g-3 mb-4 text-start">
-              <div className="col-sm-6">
+              <div className="col-md-4">
                 <select
                   className="form-select border bg-white text-dark px-3 w-100"
                   style={{ borderRadius: '8px', height: '42px' }}
@@ -772,11 +776,19 @@ export const InterviewPage = () => {
                   <option value="Evening">Evening session · 25 min</option>
                 </select>
               </div>
-              <div className="col-sm-6">
+              <div className="col-md-4">
                 <MultiSelectCategoryDropdown
                   categories={CATEGORIES}
                   selectedCategories={selectedCategories}
                   onChange={setSelectedCategories}
+                  disabled={sessionActive}
+                  minimal
+                />
+              </div>
+              <div className="col-md-4">
+                <MultiSelectPracticeStatusDropdown
+                  selectedStatuses={selectedPracticeStatuses}
+                  onChange={setSelectedPracticeStatuses}
                   disabled={sessionActive}
                   minimal
                 />
