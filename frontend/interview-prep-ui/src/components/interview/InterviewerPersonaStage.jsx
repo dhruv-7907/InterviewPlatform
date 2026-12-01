@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -7,7 +7,14 @@ import {
   MicOff,
   User,
   Radio,
-  Sparkles
+  Sparkles,
+  Maximize2,
+  Minimize2,
+  Video,
+  VideoOff,
+  MessageSquare,
+  PhoneOff,
+  X
 } from 'lucide-react';
 
 export const PERSONAS = [
@@ -82,25 +89,60 @@ export const PERSONAS = [
 export const InterviewerPersonaStage = ({
   persona = PERSONAS[0],
   onNextPersona,
-  onSelectPersona,
   isSpeaking = false,
   isListening = false,
   isSubmitting = false,
   onStopSpeaking,
   voices = [],
   selectedVoice,
-  onSelectVoice
+  onSelectVoice,
+  secondsLeft = 25 * 60,
+  initialMinutes = 25,
+  questionType = 'Theory',
+  currentQuestionText = '',
+  questionOrder = 1,
+  transcript = '',
+  interimTranscript = '',
+  onStartListening,
+  onStopListening,
+  onFinishAnswer,
+  onEndSession,
+  messages = []
 }) => {
-  const [avatarSrc, setAvatarSrc] = useState(persona.avatar);
-  const [isCameraActive, setIsCameraActive] = useState(true);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [showTranscriptDrawer, setShowTranscriptDrawer] = useState(false);
 
-  // Sync image when persona changes
-  React.useEffect(() => {
-    setAvatarSrc(persona.avatar);
-  }, [persona]);
+  const avatarSrc = failedAvatarUrl === persona.avatar ? persona.fallbackAvatar : persona.avatar;
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullscreen]);
+
+  const totalSeconds = initialMinutes * 60;
+  const elapsedPercent = Math.min(100, Math.max(0, ((totalSeconds - secondsLeft) / totalSeconds) * 100));
+  const formattedTime = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
+  const liveAnswerText = `${transcript} ${interimTranscript}`.trim();
+  const stageTurnLabel = isSpeaking
+    ? 'Speaking...'
+    : isSubmitting
+    ? 'Evaluating...'
+    : isListening
+    ? 'Listening...'
+    : 'Your turn';
+  const captionText = liveAnswerText || currentQuestionText;
 
   return (
-    <div className="card shadow-lg border-0 overflow-hidden bg-dark text-white position-relative" style={{ borderRadius: '16px' }}>
+    <div className="card shadow-lg border-0 overflow-hidden bg-dark text-white position-relative h-100 d-flex flex-column" style={{ borderRadius: '16px' }}>
       {/* Top Overlay Bar */}
       <div className="position-absolute top-0 start-0 end-0 p-3 d-flex justify-content-between align-items-center" style={{ zIndex: 10, background: 'linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%)' }}>
         {/* Live Status Badge */}
@@ -157,12 +199,23 @@ export const InterviewerPersonaStage = ({
               <span>Skip Voice</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(true)}
+            className="btn btn-sm btn-outline-light border-secondary bg-dark bg-opacity-50 d-flex align-items-center justify-content-center shadow-sm"
+            style={{ width: '32px', height: '30px', borderRadius: '8px', backdropFilter: 'blur(6px)' }}
+            title="Fullscreen call view"
+            aria-label="Fullscreen call view"
+          >
+            <Maximize2 size={14} strokeWidth={1.75} />
+          </button>
         </div>
       </div>
 
       {/* Main Video Stage / Conference Area */}
       <div
-        className="d-flex flex-column align-items-center justify-content-center position-relative py-5 px-3"
+        className="d-flex flex-column align-items-center justify-content-center position-relative py-5 px-3 flex-grow-1"
         style={{
           minHeight: '380px',
           background: 'radial-gradient(circle at center, #1e293b 0%, #0f172a 70%, #020617 100%)',
@@ -203,7 +256,7 @@ export const InterviewerPersonaStage = ({
             <img
               src={avatarSrc}
               alt={persona.name}
-              onError={() => setAvatarSrc(persona.fallbackAvatar)}
+              onError={() => setFailedAvatarUrl(persona.avatar)}
               className="rounded-circle w-100 h-100 object-fit-cover shadow"
               style={{ objectPosition: 'top center' }}
             />
@@ -315,6 +368,365 @@ export const InterviewerPersonaStage = ({
           <span>Real-time Audio Stream</span>
         </div>
       </div>
+
+      {/* Fullscreen Call View Overlay */}
+      {isFullscreen && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex flex-column"
+          style={{
+            zIndex: 1080,
+            backgroundColor: '#202124',
+            padding: '14px 20px 18px',
+          }}
+        >
+          {/* Top Status Bar */}
+          <div className="d-flex align-items-center gap-3 mb-3 px-1">
+            <div className="d-flex align-items-center gap-2 flex-shrink-0">
+              <span
+                className="rounded-circle"
+                style={{ width: '8px', height: '8px', backgroundColor: '#ea4335', animation: 'blink 1.4s infinite' }}
+              />
+              <span style={{ fontSize: '14px', fontWeight: 500, color: '#e8eaed' }}>Live</span>
+              <span
+                style={{
+                  fontSize: '14px',
+                  fontWeight: 500,
+                  color: '#ffffff',
+                  fontVariantNumeric: 'tabular-nums',
+                  marginLeft: '4px',
+                }}
+              >
+                {formattedTime}
+              </span>
+            </div>
+
+            <div
+              className="flex-grow-1 overflow-hidden"
+              style={{ height: '3px', backgroundColor: '#3c4043', borderRadius: '999px' }}
+            >
+              <div
+                style={{
+                  width: `${elapsedPercent}%`,
+                  height: '100%',
+                  backgroundColor: '#8ab4f8',
+                  transition: 'width 1s linear',
+                }}
+              />
+            </div>
+
+            <div className="d-flex align-items-center gap-2 flex-shrink-0">
+              <span style={{ fontSize: '14px', fontWeight: 500, color: '#9aa0a6' }}>
+                {questionType}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="btn btn-sm d-flex align-items-center justify-content-center"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  backgroundColor: '#303134',
+                  border: '1px solid #3c4043',
+                  color: '#e8eaed',
+                }}
+                title="Exit fullscreen (Esc)"
+                aria-label="Exit fullscreen"
+              >
+                <Minimize2 size={15} strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+
+          {/* Main Video Tile */}
+          <div
+            className="flex-grow-1 position-relative d-flex align-items-center justify-content-center overflow-hidden"
+            style={{
+              backgroundColor: '#2b2c30',
+              borderRadius: '16px',
+              border: '1px solid #3c4043',
+            }}
+          >
+            {/* Top-left Status Chip */}
+            <div
+              className="position-absolute top-0 start-0 m-3"
+              style={{
+                backgroundColor: '#202124',
+                color: '#e8eaed',
+                borderRadius: '8px',
+                padding: '5px 12px',
+                fontSize: '12px',
+                fontWeight: 500,
+                zIndex: 5,
+              }}
+            >
+              {stageTurnLabel}
+            </div>
+
+            {/* Center Interviewer Avatar */}
+            <div className="position-relative d-flex align-items-center justify-content-center">
+              <div
+                className={`rounded-circle overflow-hidden ${isSpeaking ? 'speaking-pulse-ring' : ''}`}
+                style={{
+                  width: '210px',
+                  height: '210px',
+                  border: isSpeaking ? '4px solid #8ab4f8' : '3px solid #3c4043',
+                  backgroundColor: '#3c4043',
+                  boxShadow: isSpeaking
+                    ? '0 0 28px rgba(138, 180, 248, 0.45)'
+                    : '0 10px 30px rgba(0, 0, 0, 0.45)',
+                }}
+              >
+                <img
+                  src={avatarSrc}
+                  alt={persona.name}
+                  onError={() => setFailedAvatarUrl(persona.avatar)}
+                  className="w-100 h-100 object-fit-cover"
+                  style={{ objectPosition: 'top center' }}
+                />
+              </div>
+            </div>
+
+            {/* Live Captions Overlay */}
+            {showCaptions && captionText && (
+              <div
+                className="position-absolute start-50 translate-middle-x text-center px-3 py-2"
+                style={{
+                  bottom: '22px',
+                  maxWidth: 'min(680px, 72vw)',
+                  backgroundColor: 'rgba(32, 33, 36, 0.88)',
+                  border: '1px solid #3c4043',
+                  borderRadius: '10px',
+                  color: '#ffffff',
+                  fontSize: '16px',
+                  lineHeight: 1.45,
+                  fontWeight: 400,
+                  zIndex: 6,
+                }}
+              >
+                {captionText}
+              </div>
+            )}
+
+            {/* Bottom-left Interviewer Name Chip */}
+            <div
+              className="position-absolute bottom-0 start-0 m-3 d-flex align-items-center gap-2"
+              style={{
+                backgroundColor: 'rgba(32, 33, 36, 0.85)',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                zIndex: 5,
+              }}
+            >
+              <span style={{ fontSize: '14px', fontWeight: 600, color: '#ffffff' }}>
+                {persona.name}
+              </span>
+              <span style={{ fontSize: '12px', color: '#9aa0a6' }}>Interviewer</span>
+            </div>
+
+            {/* Bottom-right Candidate PiP Tile */}
+            <div
+              className="position-absolute bottom-0 end-0 m-3 d-flex flex-column align-items-center justify-content-center"
+              style={{
+                width: '185px',
+                height: '120px',
+                borderRadius: '12px',
+                backgroundColor: '#111315',
+                border: isListening || isCameraActive ? '1.5px solid #34a853' : '1px solid #3c4043',
+                zIndex: 5,
+              }}
+            >
+              <span style={{ fontSize: '13px', fontWeight: 500, color: '#9aa0a6' }}>You</span>
+              <span
+                className="position-absolute bottom-0 end-0 m-2"
+                style={{ color: isListening ? '#34a853' : '#9aa0a6' }}
+              >
+                {isListening ? <Mic size={13} /> : <MicOff size={13} />}
+              </span>
+            </div>
+
+            {/* Optional Side Question / Transcript Drawer */}
+            {showTranscriptDrawer && (
+              <div
+                className="position-absolute top-0 end-0 h-100 d-flex flex-column p-3"
+                style={{
+                  width: '340px',
+                  maxWidth: '90vw',
+                  backgroundColor: '#202124',
+                  borderLeft: '1px solid #3c4043',
+                  zIndex: 10,
+                }}
+              >
+                <div className="d-flex justify-content-between align-items-center pb-2 mb-2" style={{ borderBottom: '1px solid #3c4043' }}>
+                  <span style={{ fontSize: '14px', fontWeight: 600, color: '#ffffff' }}>
+                    Question #{questionOrder} &amp; Transcript
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTranscriptDrawer(false)}
+                    className="btn btn-sm p-1 text-secondary"
+                    aria-label="Close transcript drawer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {currentQuestionText && (
+                  <div
+                    className="p-2 mb-3"
+                    style={{
+                      backgroundColor: '#2b2c30',
+                      borderRadius: '10px',
+                      border: '1px solid #3c4043',
+                      fontSize: '13px',
+                      color: '#e8eaed',
+                    }}
+                  >
+                    {currentQuestionText}
+                  </div>
+                )}
+
+                <div className="flex-grow-1 overflow-y-auto d-flex flex-column gap-2">
+                  {messages.map((msg, idx) => {
+                    const isAI = msg.speaker === 'AI' || msg.speaker === 'Interviewer';
+                    return (
+                      <div
+                        key={idx}
+                        className="p-2"
+                        style={{
+                          backgroundColor: isAI ? '#2b2c30' : '#1e3a5f',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          color: '#e8eaed',
+                        }}
+                      >
+                        <div style={{ fontSize: '11px', color: '#9aa0a6', marginBottom: '2px' }}>
+                          {isAI ? persona.name : 'You'}
+                        </div>
+                        <div>{msg.text}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Control Bar */}
+          <div className="d-flex flex-wrap align-items-center justify-content-center gap-3 pt-3">
+            {/* Mic Button (48px circle) */}
+            <button
+              type="button"
+              onClick={() => (isListening ? onStopListening?.() : onStartListening?.())}
+              disabled={isSubmitting}
+              className="btn d-flex align-items-center justify-content-center rounded-circle p-0"
+              style={{
+                width: '48px',
+                height: '48px',
+                backgroundColor: isListening ? '#34a853' : '#303134',
+                border: isListening ? 'none' : '1px solid #3c4043',
+                color: '#ffffff',
+              }}
+              title={isListening ? 'Mute microphone' : 'Start speaking'}
+            >
+              {isListening ? <Mic size={20} strokeWidth={1.75} /> : <MicOff size={20} strokeWidth={1.75} />}
+            </button>
+
+            {/* Camera Button (48px circle) */}
+            <button
+              type="button"
+              onClick={() => setIsCameraActive((prev) => !prev)}
+              className="btn d-flex align-items-center justify-content-center rounded-circle p-0"
+              style={{
+                width: '48px',
+                height: '48px',
+                backgroundColor: isCameraActive ? '#303134' : '#ea4335',
+                border: isCameraActive ? '1px solid #3c4043' : 'none',
+                color: '#ffffff',
+              }}
+              title={isCameraActive ? 'Turn off camera' : 'Turn on camera'}
+            >
+              {isCameraActive ? <Video size={20} strokeWidth={1.75} /> : <VideoOff size={20} strokeWidth={1.75} />}
+            </button>
+
+            {/* CC Captions Toggle (48px circle) */}
+            <button
+              type="button"
+              onClick={() => setShowCaptions((prev) => !prev)}
+              className="btn d-flex align-items-center justify-content-center rounded-circle p-0"
+              style={{
+                width: '48px',
+                height: '48px',
+                backgroundColor: showCaptions ? '#8ab4f8' : '#303134',
+                border: showCaptions ? 'none' : '1px solid #3c4043',
+                color: showCaptions ? '#202124' : '#e8eaed',
+                fontSize: '13px',
+                fontWeight: 700,
+              }}
+              title={showCaptions ? 'Hide captions' : 'Show captions'}
+            >
+              CC
+            </button>
+
+            {/* Transcript Drawer Toggle (48px circle) */}
+            <button
+              type="button"
+              onClick={() => setShowTranscriptDrawer((prev) => !prev)}
+              className="btn d-flex align-items-center justify-content-center rounded-circle p-0"
+              style={{
+                width: '48px',
+                height: '48px',
+                backgroundColor: showTranscriptDrawer ? '#8ab4f8' : '#303134',
+                border: showTranscriptDrawer ? 'none' : '1px solid #3c4043',
+                color: showTranscriptDrawer ? '#202124' : '#e8eaed',
+              }}
+              title="Toggle question & transcript"
+            >
+              <MessageSquare size={20} strokeWidth={1.75} />
+            </button>
+
+            {/* Finish Answer Pill */}
+            <button
+              type="button"
+              onClick={() => onFinishAnswer?.()}
+              disabled={isSubmitting || !liveAnswerText}
+              className="btn d-flex align-items-center justify-content-center border-0"
+              style={{
+                height: '48px',
+                padding: '0 24px',
+                borderRadius: '999px',
+                backgroundColor: '#34a853',
+                color: '#ffffff',
+                fontSize: '15px',
+                fontWeight: 600,
+                opacity: isSubmitting || !liveAnswerText ? 0.65 : 1,
+              }}
+            >
+              {isSubmitting ? 'Evaluating...' : 'Finish answer'}
+            </button>
+
+            {/* End Call Pill (64x48) */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsFullscreen(false);
+                onEndSession?.();
+              }}
+              className="btn d-flex align-items-center justify-content-center border-0 p-0"
+              style={{
+                width: '64px',
+                height: '48px',
+                borderRadius: '24px',
+                backgroundColor: '#ea4335',
+                color: '#ffffff',
+              }}
+              title="End interview"
+            >
+              <PhoneOff size={20} strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Embedded CSS for Speaking Animations */}
       <style>{`

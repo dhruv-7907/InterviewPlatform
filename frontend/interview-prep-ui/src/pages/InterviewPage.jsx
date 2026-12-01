@@ -10,20 +10,14 @@ import TranscriptPanel from '../components/interview/TranscriptPanel';
 import MultiSelectCategoryDropdown from '../components/interview/MultiSelectCategoryDropdown';
 import InterviewerPersonaStage, { PERSONAS } from '../components/interview/InterviewerPersonaStage';
 import {
-  Play,
   Square,
   Volume2,
   ShieldCheck,
   CheckCircle,
   HelpCircle,
-  Flame,
   Terminal,
   Award,
-  User,
-  RefreshCw,
-  Video,
   Eye,
-  EyeOff,
   PanelLeft,
   PanelRight,
   Columns2,
@@ -84,24 +78,7 @@ export const InterviewPage = () => {
   // Panel Visibility (Hide / Show Left or Right Side)
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
-
-  const handleToggleLeftPanel = () => {
-    if (showLeftPanel && !showRightPanel) {
-      setShowLeftPanel(false);
-      setShowRightPanel(true);
-    } else {
-      setShowLeftPanel((prev) => !prev);
-    }
-  };
-
-  const handleToggleRightPanel = () => {
-    if (showRightPanel && !showLeftPanel) {
-      setShowRightPanel(false);
-      setShowLeftPanel(true);
-    } else {
-      setShowRightPanel((prev) => !prev);
-    }
-  };
+  const [sessionSecondsLeft, setSessionSecondsLeft] = useState(25 * 60);
 
   const handleShowBothPanels = () => {
     setShowLeftPanel(true);
@@ -225,10 +202,8 @@ export const InterviewPage = () => {
       setFinalEvaluation(null);
       setMessages([]);
 
-      // Rotate/randomize interviewer for each interview session
-      const nextPersonaIdx = (currentPersonaIndex + 1) % PERSONAS.length;
-      setCurrentPersonaIndex(nextPersonaIdx);
-      autoSelectVoiceForPersona(PERSONAS[nextPersonaIdx]);
+      // Keep the selected interviewer and sync voice
+      autoSelectVoiceForPersona(currentPersona);
 
       const response = await interviewApi.startSession(
         sessionType,
@@ -379,62 +354,6 @@ export const InterviewPage = () => {
 
   return (
     <div className="container-fluid px-3 px-md-4 py-3">
-      {/* Top Control Bar */}
-      <div className="card shadow-sm border-0 mb-3 bg-white">
-        <div className="card-body d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
-          {!sessionActive ? (
-            <>
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <select
-                  className="form-select form-select-sm w-auto"
-                  value={sessionType}
-                  onChange={(e) => setSessionType(e.target.value)}
-                >
-                  <option value="Morning">Morning Session (20m Theory + 5m Practical)</option>
-                  <option value="Evening">Evening Session (20m Theory + 5m Practical)</option>
-                </select>
-
-                <MultiSelectCategoryDropdown
-                  categories={CATEGORIES}
-                  selectedCategories={selectedCategories}
-                  onChange={setSelectedCategories}
-                  disabled={sessionActive}
-                />
-              </div>
-
-              <button
-                onClick={handleStartSession}
-                className="btn btn-primary d-flex align-items-center gap-2 px-4 fw-semibold shadow-sm"
-              >
-                <Play size={18} />
-                <span>Start 25-Min Interview</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <span className="badge bg-light text-dark border px-3 py-2 small d-flex align-items-center gap-2">
-                  <Flame size={14} className="text-danger" />
-                  <span>{sessionType} Practice Active</span>
-                </span>
-                <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 small d-flex align-items-center gap-1">
-                  <User size={13} />
-                  <span>{currentPersona.name}</span>
-                </span>
-              </div>
-
-              <button
-                onClick={handleEndSession}
-                className="btn btn-danger btn-sm d-flex align-items-center gap-2 px-3 py-2 fw-semibold shadow-sm"
-              >
-                <Square size={15} />
-                <span>End Interview</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
       {apiError && (
         <div className="alert alert-danger alert-dismissible fade show" role="alert">
           <strong>Error:</strong> {apiError}
@@ -445,8 +364,11 @@ export const InterviewPage = () => {
       {/* Main Grid */}
       {sessionActive ? (
         <>
-          {/* Panel Visibility / Focus Layout Bar */}
-          <div className="card shadow-sm border-0 mb-3 bg-white">
+          {/* Single Top Control Bar: View Switcher on Left, Repeat Q & End Interview on Right */}
+          <div
+            className="card border bg-white mb-3"
+            style={{ borderRadius: '12px', borderColor: '#e2e8f0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' }}
+          >
             <div className="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
               <div className="d-flex flex-wrap align-items-center gap-2">
                 <span className="small fw-semibold text-secondary me-1">View:</span>
@@ -485,7 +407,7 @@ export const InterviewPage = () => {
               </div>
 
               <div className="d-flex flex-wrap align-items-center gap-2">
-                {!showRightPanel && currentQuestion.text && (
+                {currentQuestion.text && (
                   <button
                     type="button"
                     onClick={() => speakQuestion(currentQuestion.text)}
@@ -499,26 +421,11 @@ export const InterviewPage = () => {
 
                 <button
                   type="button"
-                  onClick={handleToggleLeftPanel}
-                  className={`btn btn-sm d-flex align-items-center gap-1 ${
-                    showLeftPanel ? 'btn-outline-secondary' : 'btn-outline-primary'
-                  }`}
-                  title={showLeftPanel ? 'Hide left video & mic panel' : 'Show left video & mic panel'}
+                  onClick={handleEndSession}
+                  className="btn btn-danger btn-sm d-flex align-items-center gap-2 px-3 fw-semibold shadow-sm"
                 >
-                  {showLeftPanel ? <EyeOff size={14} /> : <Eye size={14} />}
-                  <span>{showLeftPanel ? 'Hide Left' : 'Show Left'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleRightPanel}
-                  className={`btn btn-sm d-flex align-items-center gap-1 ${
-                    showRightPanel ? 'btn-outline-secondary' : 'btn-outline-primary'
-                  }`}
-                  title={showRightPanel ? 'Hide right question & transcript panel' : 'Show right question & transcript panel'}
-                >
-                  {showRightPanel ? <EyeOff size={14} /> : <Eye size={14} />}
-                  <span>{showRightPanel ? 'Hide Right' : 'Show Right'}</span>
+                  <Square size={14} />
+                  <span>End Interview</span>
                 </button>
               </div>
             </div>
@@ -531,36 +438,58 @@ export const InterviewPage = () => {
                 !showLeftPanel
                   ? 'd-none'
                   : showRightPanel
-                  ? 'col-lg-6 d-flex flex-column gap-3'
-                  : 'col-12 col-lg-9 col-xl-8 mx-auto d-flex flex-column gap-3'
+                  ? 'col-lg-6'
+                  : 'col-12'
               }
             >
-              {/* The Virtual Interviewer Video Stage */}
-              <InterviewerPersonaStage
-                persona={currentPersona}
-                onNextPersona={handleNextPersona}
-                isSpeaking={isSpeaking}
-                isListening={isListening}
-                isSubmitting={isSubmitting}
-                onStopSpeaking={stopSpeaking}
-                voices={voices}
-                selectedVoice={selectedVoice}
-                onSelectVoice={setSelectedVoice}
-              />
+              <div className={showRightPanel ? 'd-flex flex-column gap-3' : 'row g-4 align-items-stretch'}>
+                <div className={showRightPanel ? '' : 'col-lg-6 d-flex flex-column'}>
+                  {/* The Virtual Interviewer Video Stage */}
+                  <InterviewerPersonaStage
+                    persona={currentPersona}
+                    onNextPersona={handleNextPersona}
+                    isSpeaking={isSpeaking}
+                    isListening={isListening}
+                    isSubmitting={isSubmitting}
+                    onStopSpeaking={stopSpeaking}
+                    voices={voices}
+                    selectedVoice={selectedVoice}
+                    onSelectVoice={setSelectedVoice}
+                    secondsLeft={sessionSecondsLeft}
+                    initialMinutes={25}
+                    questionType={currentQuestion.questionType}
+                    currentQuestionText={currentQuestion.text}
+                    questionOrder={currentQuestion.order}
+                    transcript={transcript}
+                    interimTranscript={interimTranscript}
+                    onStartListening={startListening}
+                    onStopListening={stopListening}
+                    onFinishAnswer={() => {
+                      if (isListening) stopListening();
+                      const finalAnswer = transcript.trim() || interimTranscript.trim();
+                      if (finalAnswer) handleSubmitAnswer(finalAnswer);
+                    }}
+                    onEndSession={handleEndSession}
+                    messages={messages}
+                  />
+                </div>
 
-              {/* Mic Voice Recorder & Live Speech Transcript */}
-              <VoiceRecorder
-                isListening={isListening}
-                transcript={transcript}
-                interimTranscript={interimTranscript}
-                onStartListening={startListening}
-                onStopListening={stopListening}
-                onSubmitAnswer={handleSubmitAnswer}
-                onResetTranscript={resetTranscript}
-                onChangeTranscript={setTranscript}
-                isSubmitting={isSubmitting}
-                errorMessage={speechError}
-              />
+                <div className={showRightPanel ? '' : 'col-lg-6 d-flex flex-column'}>
+                  {/* Mic Voice Recorder & Live Speech Transcript */}
+                  <VoiceRecorder
+                    isListening={isListening}
+                    transcript={transcript}
+                    interimTranscript={interimTranscript}
+                    onStartListening={startListening}
+                    onStopListening={stopListening}
+                    onSubmitAnswer={handleSubmitAnswer}
+                    onResetTranscript={resetTranscript}
+                    onChangeTranscript={setTranscript}
+                    isSubmitting={isSubmitting}
+                    errorMessage={speechError}
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Right Column: Timer, Active Question, Code Snippet & Transcript */}
@@ -632,6 +561,7 @@ export const InterviewPage = () => {
               initialMinutes={25}
               onTimeUp={handleEndSession}
               isRunning={sessionActive}
+              onTick={setSessionSecondsLeft}
             />
 
             {/* Phase Banner */}
@@ -772,87 +702,97 @@ export const InterviewPage = () => {
           </div>
         </div>
       ) : (
-        /* Welcome / Setup Screen with Live Persona Showcase */
-        <div className="card shadow-sm border-0 p-4 p-md-5 bg-white text-center w-100">
-          <div className="bg-primary text-white p-3 rounded-circle d-inline-flex mx-auto mb-3">
-            <Video size={36} />
-          </div>
-          <h3 className="fw-bold text-dark mb-2">Face-to-Face AI Voice Interview Studio</h3>
-          <p className="text-muted mb-4">
-            Experience realistic 1-on-1 virtual video interviews with dynamic technical architects. Master .NET 9, React 19, and English fluency without pressure.
-          </p>
+        /* Minimal Setup Screen */
+        <div className="d-flex justify-content-center py-4">
+          <div
+            className="card border bg-white text-center p-4 p-md-5 w-100"
+            style={{ maxWidth: '640px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(15, 23, 42, 0.04)' }}
+          >
+            <h2 className="fw-bold text-dark mb-2" style={{ fontSize: '1.85rem' }}>
+              Voice interview
+            </h2>
+            <p className="text-secondary mb-4" style={{ fontSize: '1rem' }}>
+              A face-to-face practice call, just like the real thing.
+            </p>
 
-          {/* Ready Interviewer Showcase Card */}
-          <div className="card border bg-light p-3 mb-4 mx-auto text-start w-100" style={{ maxWidth: '720px' }}>
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            {/* Interviewer Info */}
+            <div
+              className="d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 rounded-3 text-start mb-4"
+              style={{ backgroundColor: '#f3f6fa' }}
+            >
               <div className="d-flex align-items-center gap-3">
                 <img
                   src={currentPersona.avatar}
                   alt={currentPersona.name}
-                  onError={(e) => { e.target.src = currentPersona.fallbackAvatar; }}
-                  className="rounded-circle border border-primary shadow-sm"
-                  style={{ width: '64px', height: '64px', objectFit: 'cover' }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = currentPersona.fallbackAvatar;
+                  }}
+                  className="rounded-circle border shadow-sm flex-shrink-0"
+                  style={{ width: '56px', height: '56px', objectFit: 'cover', objectPosition: 'top center' }}
                 />
                 <div>
-                  <div className="d-flex align-items-center gap-2">
-                    <h6 className="fw-bold mb-0 text-dark">{currentPersona.name}</h6>
-                    <span className="badge bg-primary text-white" style={{ fontSize: '0.68rem' }}>Assigned Interviewer</span>
+                  <div className="fw-bold text-dark" style={{ fontSize: '1.05rem' }}>
+                    {currentPersona.name}
                   </div>
-                  <p className="text-primary small mb-0 fw-semibold">{currentPersona.role}</p>
-                  <p className="text-secondary small mb-0">{currentPersona.company} • Focus: {currentPersona.tags.join(', ')}</p>
+                  <div className="text-secondary small">{currentPersona.role}</div>
                 </div>
               </div>
 
-              <button
-                onClick={handleNextPersona}
-                className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2"
-                title="Change to another interviewer"
+              <select
+                aria-label="Change interviewer"
+                title="Change interviewer"
+                className="form-select form-select-sm border bg-white text-dark w-auto"
+                style={{ borderRadius: '8px', height: '36px' }}
+                value={currentPersonaIndex}
+                onChange={(e) => {
+                  const idx = Number(e.target.value);
+                  setCurrentPersonaIndex(idx);
+                  autoSelectVoiceForPersona(PERSONAS[idx]);
+                }}
               >
-                <RefreshCw size={13} />
-                <span>Switch Person</span>
+                {PERSONAS.map((persona, idx) => (
+                  <option key={persona.id} value={idx}>
+                    {persona.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Session & Category Controls */}
+            <div className="row g-3 mb-4 text-start">
+              <div className="col-sm-6">
+                <select
+                  className="form-select border bg-white text-dark px-3 w-100"
+                  style={{ borderRadius: '8px', height: '42px' }}
+                  value={sessionType}
+                  onChange={(e) => setSessionType(e.target.value)}
+                >
+                  <option value="Morning">Morning session · 25 min</option>
+                  <option value="Evening">Evening session · 25 min</option>
+                </select>
+              </div>
+              <div className="col-sm-6">
+                <MultiSelectCategoryDropdown
+                  categories={CATEGORIES}
+                  selectedCategories={selectedCategories}
+                  onChange={setSelectedCategories}
+                  disabled={sessionActive}
+                  minimal
+                />
+              </div>
+            </div>
+
+            {/* Primary CTA */}
+            <div>
+              <button
+                onClick={handleStartSession}
+                className="btn btn-primary px-4 fw-semibold"
+                style={{ borderRadius: '10px', minWidth: '176px', height: '44px' }}
+              >
+                Start interview
               </button>
             </div>
-          </div>
-
-          {/* Feature Highlights */}
-          <div className="row g-3 text-start mb-4">
-            <div className="col-md-6">
-              <div className="p-3 rounded border bg-light h-100">
-                <h6 className="fw-bold text-primary d-flex align-items-center gap-2">
-                  <ShieldCheck size={18} /> Daily Routine: 2 Sessions
-                </h6>
-                <ul className="small text-secondary ps-3 mb-0">
-                  <li>Morning: 20m theory + 5m practical</li>
-                  <li>Evening: 20m theory + 5m practical</li>
-                  <li>Interviewer persona changes each session</li>
-                  <li>Adaptive difficulty + follow-up probing</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="col-md-6">
-              <div className="p-3 rounded border bg-light h-100">
-                <h6 className="fw-bold text-success d-flex align-items-center gap-2">
-                  <Volume2 size={18} /> Face-to-Face Voice Immersion
-                </h6>
-                <ul className="small text-secondary ps-3 mb-0">
-                  <li>Speaking animation & live audio equalizer</li>
-                  <li>Candidate Picture-in-Picture window</li>
-                  <li>Automatic Male/Female natural voice sync</li>
-                  <li>Zero latency browser speech recognition</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <button
-              onClick={handleStartSession}
-              className="btn btn-primary btn-lg px-5 py-3 fw-bold shadow d-inline-flex align-items-center gap-2"
-            >
-              <Play size={20} />
-              <span>Start 25-Min Interview with {currentPersona.name.split(' ')[0]}</span>
-            </button>
           </div>
         </div>
       )}

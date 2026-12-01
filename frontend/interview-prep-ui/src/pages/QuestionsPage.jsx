@@ -5,10 +5,10 @@ import QuestionForm from '../components/questions/QuestionForm';
 import QuestionFilters, { CATEGORIES } from '../components/questions/QuestionFilters';
 import Loader from '../components/common/Loader';
 import {
-  BookOpen,
   Plus,
   FileText,
   Sparkles,
+  Flame,
 } from 'lucide-react';
 
 export const QuestionsPage = () => {
@@ -37,6 +37,11 @@ export const QuestionsPage = () => {
   const [pdfStatus, setPdfStatus] = useState('InterviewMaPuchay');
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
 
+  const showAlert = useCallback((type, message) => {
+    setAlert({ type, message });
+    setTimeout(() => setAlert(null), 5000);
+  }, []);
+
   // Fetch Questions
   const loadQuestions = useCallback(async () => {
     try {
@@ -58,7 +63,7 @@ export const QuestionsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, showAlert]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -66,11 +71,6 @@ export const QuestionsPage = () => {
     }, 250);
     return () => clearTimeout(timer);
   }, [loadQuestions]);
-
-  const showAlert = (type, message) => {
-    setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
-  };
 
   const handleFilterChange = (field, value) => {
     setFilters((prev) => ({ ...prev, [field]: value }));
@@ -169,76 +169,74 @@ export const QuestionsPage = () => {
   const practicedCount = questions.filter((q) => q.practiceStatus === 'Practiced').length;
 
   return (
-    <div className="container-fluid px-4 py-4">
+    <div className="ip-page-container">
       {/* Alert Notification */}
       {alert && (
-        <div className={`alert alert-${alert.type} alert-dismissible fade show py-2 small shadow-sm`} role="alert">
+        <div
+          className={`alert alert-${alert.type} alert-dismissible fade show py-2 small mb-3`}
+          style={{ borderRadius: '10px' }}
+          role="alert"
+        >
           {alert.message}
           <button type="button" className="btn-close" onClick={() => setAlert(null)} />
         </div>
       )}
 
-      {/* Header Bar */}
-      <div className="card shadow-sm border-0 p-4 bg-white mb-4">
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-          <div>
-            <h4 className="fw-bold mb-1 text-primary d-flex align-items-center gap-2">
-              <BookOpen size={24} />
-              Interview Question Bank
-            </h4>
-            <p className="text-secondary small mb-0">
-              Curate and master your full-stack C#, ASP.NET Core, SQL Server, and React question bank.
-            </p>
-          </div>
-
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <button
-              onClick={() => setIsPdfModalOpen(true)}
-              className="btn btn-outline-danger btn-sm d-flex align-items-center gap-1 fw-semibold shadow-sm"
-              title="Upload PDF with Questions and Answers"
-            >
-              <FileText size={16} />
-              <span>Upload Q&amp;A PDF</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setEditingQuestion(null);
-                setIsFormOpen(true);
-              }}
-              className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm px-3 fw-semibold"
-            >
-              <Plus size={16} />
-              <span>Add Question</span>
-            </button>
+      {/* Statistics Metric Row */}
+      <div className="row g-3 mb-3">
+        <div className="col-6 col-lg-3">
+          <div
+            className="bg-white d-flex justify-content-between align-items-center"
+            style={{
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              padding: '14px 18px',
+            }}
+          >
+            <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748b' }}>Total questions</span>
+            <span style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1 }}>{totalCount}</span>
           </div>
         </div>
-
-        {/* Statistics Metric Row */}
-        <div className="row g-2 mt-3 pt-3 border-top">
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-light border d-flex justify-content-between align-items-center">
-              <span className="small text-secondary fw-semibold">Total Questions</span>
-              <span className="fs-5 fw-bold text-dark">{totalCount}</span>
-            </div>
+        <div className="col-6 col-lg-3">
+          <div
+            className="bg-white d-flex justify-content-between align-items-center"
+            style={{
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              padding: '14px 18px',
+            }}
+          >
+            <span className="d-flex align-items-center gap-1" style={{ fontSize: '14px', fontWeight: 500, color: '#64748b' }}>
+              <Flame size={15} strokeWidth={1.75} style={{ color: '#ea580c' }} />
+              <span>Frequently asked</span>
+            </span>
+            <span style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1 }}>{interviewCount}</span>
           </div>
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-warning bg-opacity-10 border border-warning-subtle d-flex justify-content-between align-items-center">
-              <span className="small text-warning-emphasis fw-semibold">🔥 Interview ma puchay</span>
-              <span className="fs-5 fw-bold text-warning-emphasis">{interviewCount}</span>
-            </div>
+        </div>
+        <div className="col-6 col-lg-3">
+          <div
+            className="bg-white d-flex justify-content-between align-items-center"
+            style={{
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              padding: '14px 18px',
+            }}
+          >
+            <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748b' }}>Regular</span>
+            <span style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1 }}>{regularCount}</span>
           </div>
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-info bg-opacity-10 border border-info-subtle d-flex justify-content-between align-items-center">
-              <span className="small text-primary fw-semibold">Regular Questions</span>
-              <span className="fs-5 fw-bold text-primary">{regularCount}</span>
-            </div>
-          </div>
-          <div className="col-6 col-md-3">
-            <div className="p-2 px-3 rounded bg-success bg-opacity-10 border border-success-subtle d-flex justify-content-between align-items-center">
-              <span className="small text-success fw-semibold">Practiced</span>
-              <span className="fs-5 fw-bold text-success">{practicedCount}</span>
-            </div>
+        </div>
+        <div className="col-6 col-lg-3">
+          <div
+            className="bg-white d-flex justify-content-between align-items-center"
+            style={{
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              padding: '14px 18px',
+            }}
+          >
+            <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748b' }}>Practiced</span>
+            <span style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', lineHeight: 1 }}>{practicedCount}</span>
           </div>
         </div>
       </div>
@@ -250,26 +248,71 @@ export const QuestionsPage = () => {
         onReset={handleResetFilters}
       />
 
+      {/* Quick Actions */}
+      <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
+        <button
+          type="button"
+          onClick={() => setIsPdfModalOpen(true)}
+          className="btn bg-white d-flex align-items-center gap-1"
+          style={{
+            borderRadius: '8px',
+            border: '1px solid #e2e8f0',
+            fontSize: '13px',
+            fontWeight: 500,
+            color: '#0f172a',
+            padding: '6px 12px',
+          }}
+          title="Upload PDF with Questions and Answers"
+        >
+          <FileText size={15} strokeWidth={1.75} className="text-danger" />
+          <span>Upload Q&amp;A PDF</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingQuestion(null);
+            setIsFormOpen(true);
+          }}
+          className="btn d-flex align-items-center gap-1 text-white"
+          style={{
+            borderRadius: '8px',
+            backgroundColor: '#2563eb',
+            fontSize: '13px',
+            fontWeight: 600,
+            padding: '6px 14px',
+          }}
+        >
+          <Plus size={15} strokeWidth={2} />
+          <span>Add question</span>
+        </button>
+      </div>
+
       {/* Question List */}
       {loading ? (
         <Loader message="Loading questions..." />
       ) : questions.length === 0 ? (
-        <div className="card shadow-sm border-0 p-5 bg-white text-center">
-          <FileText size={48} className="text-secondary opacity-50 mx-auto mb-2" />
-          <h5 className="fw-bold text-dark">No questions match your filters</h5>
-          <p className="text-secondary small">
+        <div
+          className="bg-white p-5 text-center"
+          style={{ borderRadius: '14px', border: '1px solid #e2e8f0' }}
+        >
+          <FileText size={44} className="text-secondary opacity-50 mx-auto mb-2" />
+          <h5 className="fw-semibold" style={{ color: '#0f172a' }}>No questions match your filters</h5>
+          <p className="small mb-3" style={{ color: '#64748b' }}>
             Try adjusting your search criteria, category, or clear all filters.
           </p>
-          <div>
-            <button onClick={handleResetFilters} className="btn btn-outline-primary btn-sm">
-              Clear All Filters
-            </button>
-          </div>
+          <button
+            onClick={handleResetFilters}
+            className="btn btn-sm text-white px-3"
+            style={{ backgroundColor: '#2563eb', borderRadius: '8px' }}
+          >
+            Clear all filters
+          </button>
         </div>
       ) : (
         <div className="row g-3">
           {questions.map((q) => (
-            <div key={q.questionId} className="col-12 col-md-6 col-xl-4">
+            <div key={q.questionId} className="col-12 col-md-6 col-lg-4">
               <QuestionCard
                 question={q}
                 onEdit={(item) => {

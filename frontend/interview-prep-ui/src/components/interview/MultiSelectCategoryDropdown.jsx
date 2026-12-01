@@ -6,6 +6,7 @@ export const MultiSelectCategoryDropdown = ({
   selectedCategories = [],
   onChange,
   disabled = false,
+  minimal = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -50,7 +51,7 @@ export const MultiSelectCategoryDropdown = ({
 
   const getDisplayText = () => {
     if (selectedCategories.length === 0 || isAllSelected) {
-      return 'All Categories';
+      return minimal ? 'All categories' : 'All Categories';
     }
     if (selectedCategories.length === 1) {
       return selectedCategories[0];
@@ -59,18 +60,20 @@ export const MultiSelectCategoryDropdown = ({
   };
 
   return (
-    <div className="position-relative" ref={dropdownRef} style={{ minWidth: '220px' }}>
+    <div className="position-relative w-100" ref={dropdownRef} style={{ minWidth: minimal ? undefined : '220px' }}>
       {/* Dropdown Trigger Button */}
       <button
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="btn btn-outline-secondary btn-sm bg-white text-dark d-flex align-items-center justify-content-between gap-2 w-100 shadow-sm border py-2 px-3"
-        style={{ borderRadius: '8px' }}
+        className={`btn btn-outline-secondary bg-white text-dark d-flex align-items-center justify-content-between gap-2 w-100 border px-3 ${
+          minimal ? 'py-2' : 'btn-sm shadow-sm py-2'
+        }`}
+        style={{ borderRadius: '8px', height: minimal ? '42px' : undefined }}
       >
         <div className="d-flex align-items-center gap-2 overflow-hidden text-truncate">
-          <Filter size={15} className="text-primary flex-shrink-0" />
-          <span className="fw-semibold text-truncate small">{getDisplayText()}</span>
+          {!minimal && <Filter size={15} className="text-primary flex-shrink-0" />}
+          <span className={`${minimal ? 'fw-normal' : 'fw-semibold small'} text-truncate`}>{getDisplayText()}</span>
         </div>
         <ChevronDown
           size={15}

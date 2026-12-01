@@ -44,7 +44,7 @@ export const VoiceRecorder = ({
   };
 
   return (
-    <div className="card shadow-sm border-0 p-4 bg-white">
+    <div className="card shadow-sm border-0 p-4 bg-white h-100 d-flex flex-column justify-content-between" style={{ borderRadius: '16px' }}>
       {errorMessage && (
         <div className="alert alert-warning d-flex align-items-center gap-2 py-2 mb-3 small" role="alert">
           <AlertCircle size={18} className="text-warning flex-shrink-0" />

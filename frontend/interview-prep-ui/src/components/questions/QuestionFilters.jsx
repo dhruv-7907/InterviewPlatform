@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Filter, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export const CATEGORIES = [
   'All',
@@ -34,17 +34,17 @@ export const TYPES = ['All', 'Theory', 'Practical'];
 export const getStatusLabel = (st) => {
   switch (st) {
     case 'InterviewMaPuchay':
-      return '🔥 Interview ma puchay';
+      return 'Frequently asked';
     case 'Regular':
       return 'Regular';
     case 'NotPracticed':
-      return 'Not Practiced';
+      return 'Not practiced';
     case 'Practiced':
       return 'Practiced';
     case 'InProgress':
-      return 'In Progress';
+      return 'In progress';
     case 'NeedsRevision':
-      return 'Needs Revision';
+      return 'Needs revision';
     default:
       return st;
   }
@@ -58,27 +58,35 @@ export const QuestionFilters = ({ filters, onFilterChange, onReset }) => {
     filters.status !== 'All' ||
     filters.type !== 'All';
 
+  const inputStyle = {
+    height: '40px',
+    borderRadius: '10px',
+    border: '1px solid #e2e8f0',
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    fontSize: '14px',
+  };
+
   return (
-    <div className="card shadow-sm border-0 p-3 bg-white mb-4">
+    <div className="mb-4">
       <div className="row g-2 align-items-center">
         {/* Search Input */}
-        <div className="col-12 col-md-4">
-          <div className="input-group input-group-sm">
-            <span className="input-group-text bg-light border-end-0">
-              <Search size={15} className="text-muted" />
-            </span>
+        <div className="col-12 col-md-5 col-lg-5">
+          <div className="position-relative">
             <input
               type="text"
-              className="form-control border-start-0"
-              placeholder="Search question, keyword, or tag..."
+              className="form-control px-3"
+              style={inputStyle}
+              placeholder="Search question, keyword or tag..."
               value={filters.search}
               onChange={(e) => onFilterChange('search', e.target.value)}
             />
             {filters.search && (
               <button
-                className="btn btn-outline-secondary"
+                className="btn btn-link position-absolute top-50 end-0 translate-middle-y text-muted p-2"
                 type="button"
                 onClick={() => onFilterChange('search', '')}
+                aria-label="Clear search"
               >
                 <X size={14} />
               </button>
@@ -87,71 +95,67 @@ export const QuestionFilters = ({ filters, onFilterChange, onReset }) => {
         </div>
 
         {/* Category Dropdown */}
-        <div className="col-6 col-md-2">
+        <div className="col-6 col-md-2 col-lg">
           <select
-            className="form-select form-select-sm"
+            className="form-select px-3"
+            style={inputStyle}
             value={filters.category}
             onChange={(e) => onFilterChange('category', e.target.value)}
           >
             {CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
-                {cat === 'All' ? 'All Categories' : cat}
+                {cat === 'All' ? 'All categories' : cat}
               </option>
             ))}
           </select>
         </div>
 
         {/* Difficulty Dropdown */}
-        <div className="col-6 col-md-2">
+        <div className="col-6 col-md-2 col-lg">
           <select
-            className="form-select form-select-sm"
+            className="form-select px-3"
+            style={inputStyle}
             value={filters.difficulty}
             onChange={(e) => onFilterChange('difficulty', e.target.value)}
           >
             {DIFFICULTIES.map((diff) => (
               <option key={diff} value={diff}>
-                {diff === 'All' ? 'All Difficulties' : diff}
+                {diff === 'All' ? 'All difficulties' : diff}
               </option>
             ))}
           </select>
         </div>
 
         {/* Practice Status Dropdown */}
-        <div className="col-6 col-md-2">
+        <div className="col-12 col-md-3 col-lg d-flex align-items-center gap-2">
           <select
-            className="form-select form-select-sm"
+            className="form-select px-3"
+            style={inputStyle}
             value={filters.status}
             onChange={(e) => onFilterChange('status', e.target.value)}
           >
             {STATUSES.map((st) => (
               <option key={st} value={st}>
-                {st === 'All' ? 'All Statuses' : getStatusLabel(st)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Type Dropdown */}
-        <div className="col-6 col-md-2 d-flex gap-2">
-          <select
-            className="form-select form-select-sm"
-            value={filters.type}
-            onChange={(e) => onFilterChange('type', e.target.value)}
-          >
-            {TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t === 'All' ? 'All Types' : t}
+                {st === 'All' ? 'All statuses' : getStatusLabel(st)}
               </option>
             ))}
           </select>
 
           {hasActiveFilters && (
             <button
+              type="button"
               onClick={onReset}
-              className="btn btn-outline-danger btn-sm d-flex align-items-center gap-1"
+              className="btn bg-white d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                border: '1px solid #e2e8f0',
+                color: '#64748b',
+              }}
               title="Reset all filters"
             >
-              <X size={15} />
+              <X size={16} strokeWidth={1.75} />
             </button>
           )}
         </div>

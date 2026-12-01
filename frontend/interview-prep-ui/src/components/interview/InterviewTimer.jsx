@@ -7,8 +7,14 @@ import { Clock, AlertTriangle } from 'lucide-react';
  * - First 20 mins: Theory questions
  * - Last 5 mins: Practical / output questions
  */
-export const InterviewTimer = ({ initialMinutes = 25, onTimeUp, isRunning = true }) => {
+export const InterviewTimer = ({ initialMinutes = 25, onTimeUp, isRunning = true, onTick }) => {
   const [secondsLeft, setSecondsLeft] = useState(initialMinutes * 60);
+
+  useEffect(() => {
+    if (onTick) {
+      onTick(secondsLeft);
+    }
+  }, [secondsLeft, onTick]);
 
   useEffect(() => {
     if (!isRunning) return;
