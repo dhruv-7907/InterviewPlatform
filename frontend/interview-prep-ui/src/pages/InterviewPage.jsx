@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
@@ -77,6 +77,13 @@ export const InterviewPage = () => {
   const [finalEvaluation, setFinalEvaluation] = useState(null);
   const [apiError, setApiError] = useState(null);
 
+  // Speech Recognition & AI Audio Refinement State
+  const [speechLang, setSpeechLang] = useState('en-IN');
+  const [aiRefineEnabled, setAiRefineEnabled] = useState(true);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [speechAiVerified, setSpeechAiVerified] = useState(false);
+  const refinePromiseRef = useRef(null);
+
   // Panel Visibility (Hide / Show Left or Right Side)
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -107,17 +114,28 @@ export const InterviewPage = () => {
     stop: stopSpeaking,
   } = useSpeechSynthesis();
 
-  // 2. Browser Speech Recognition (Free Mic Input)
+  // 2. Browser Speech Recognition + Context Matching + Audio Capture
   const {
     isListening,
     transcript,
     interimTranscript,
     error: speechError,
+    hasRecordedAudio,
     startListening,
     stopListening,
     resetTranscript,
     setTranscript,
-  } = useSpeechRecognition({ lang: 'en-US', continuous: true, interimResults: true });
+    clearRecordedAudio,
+    getRecordedAudio,
+  } = useSpeechRecognition({
+    lang: speechLang,
+    continuous: true,
+    interimResults: true,
+    maxAlternatives: 5,
+    questionText: currentQuestion.text,
+    category: currentQuestion.category,
+    enableAudioCapture: aiRefineEnabled,
+  });
 
   // 3. Real-time SignalR Hub Integration
   const handleSignalRMessage = useCallback((speaker, text) => {
@@ -196,6 +214,102 @@ export const InterviewPage = () => {
     [speak, stopListening]
   );
 
+  // Refine captured mic audio via Gemini AI for high-accuracy technical terms
+  const refineAudioTranscript = useCallback(
+    async (audioResult, roughText) => {
+      if (!audioResult?.blob || audioResult.blob.size < 1000 || audioResult.blob.size > 1_000_000) {
+        return roughText;
+      }
+
+      if (refinePromiseRef.current) {
+        return await refinePromiseRef.current;
+      }
+
+      const prefix = (audioResult.segmentPrefix || '').trim();
+      const roughSuffix =
+        prefix && roughText.startsWith(prefix)
+          ? roughText.slice(prefix.length).trim()
+          : roughText;
+
+      const task = (async () => {
+        try {
+          setIsTranscribing(true);
+          const res = await interviewApi.transcribeAudio(
+            audioResult.blob,
+            audioResult.mimeType,
+            currentQuestion.text,
+            currentQuestion.category,
+            roughSuffix
+          );
+          if (res?.success && res?.data?.usedAi && res.data.transcript?.trim()) {
+            const refinedSegment = res.data.transcript.trim();
+            const combined = prefix ? `${prefix} ${refinedSegment}`.trim() : refinedSegment;
+            setTranscript(combined);
+            setSpeechAiVerified(true);
+            clearRecordedAudio();
+            return combined;
+          }
+        } catch (err) {
+          console.warn('AI audio transcription refinement skipped:', err);
+        } finally {
+          setIsTranscribing(false);
+          refinePromiseRef.current = null;
+        }
+        return roughText;
+      })();
+
+      refinePromiseRef.current = task;
+      return await task;
+    },
+    [currentQuestion.text, currentQuestion.category, setTranscript, clearRecordedAudio]
+  );
+
+  const handleStartListening = useCallback(() => {
+    stopSpeaking(); // Prevent interviewer TTS voice from leaking into mic
+    setSpeechAiVerified(false);
+    startListening();
+  }, [stopSpeaking, startListening]);
+
+  const handleStopListening = useCallback(async () => {
+    const roughSnapshot = `${transcript} ${interimTranscript}`.trim();
+    const audioResult = await stopListening();
+    if (aiRefineEnabled && audioResult?.blob && audioResult.blob.size >= 1000) {
+      await refineAudioTranscript(audioResult, roughSnapshot);
+    }
+  }, [transcript, interimTranscript, stopListening, aiRefineEnabled, refineAudioTranscript]);
+
+  const handleRefineWithAi = useCallback(async () => {
+    const audioResult = getRecordedAudio();
+    const roughSnapshot = `${transcript} ${interimTranscript}`.trim();
+    if (audioResult?.blob) {
+      await refineAudioTranscript(audioResult, roughSnapshot);
+    }
+  }, [getRecordedAudio, transcript, interimTranscript, refineAudioTranscript]);
+
+  const handleManualTranscriptChange = useCallback(
+    (newText) => {
+      setTranscript(newText);
+      setSpeechAiVerified(false);
+      clearRecordedAudio();
+    },
+    [setTranscript, clearRecordedAudio]
+  );
+
+  const handleResetTranscript = useCallback(() => {
+    setSpeechAiVerified(false);
+    resetTranscript();
+  }, [resetTranscript]);
+
+  const handleChangeSpeechLang = useCallback(
+    async (newLang) => {
+      if (isListening) {
+        await stopListening();
+      }
+      setSpeechLang(newLang);
+    },
+    [isListening, stopListening]
+  );
+
   // Start Session Handler
   const handleStartSession = async () => {
     try {
@@ -251,27 +365,41 @@ export const InterviewPage = () => {
 
   // Submit Voice Answer Handler
   const handleSubmitAnswer = async (answerText) => {
-    if (!answerText.trim() || !sessionId || !currentSessionQuestionId) return;
+    let finalAnswer = (answerText ?? `${transcript} ${interimTranscript}`).trim();
+    if (!finalAnswer || !sessionId || !currentSessionQuestionId) return;
 
     try {
       setIsSubmitting(true);
       setApiError(null);
-      stopListening();
+
+      if (refinePromiseRef.current) {
+        finalAnswer = await refinePromiseRef.current;
+      } else if (isListening) {
+        const audioResult = await stopListening();
+        if (aiRefineEnabled && audioResult?.blob && audioResult.blob.size >= 1000) {
+          finalAnswer = await refineAudioTranscript(audioResult, finalAnswer);
+        }
+      } else if (aiRefineEnabled && hasRecordedAudio && !speechAiVerified) {
+        const audioResult = getRecordedAudio();
+        if (audioResult?.blob && audioResult.blob.size >= 1000) {
+          finalAnswer = await refineAudioTranscript(audioResult, finalAnswer);
+        }
+      }
 
       // 1. Add Candidate's spoken response to timeline
       const candidateMsg = {
         speaker: 'Candidate',
-        text: answerText,
+        text: finalAnswer,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, candidateMsg]);
-      resetTranscript();
+      handleResetTranscript();
 
       // 2. Broadcast via SignalR
-      sendTranscript('Candidate', answerText);
+      sendTranscript('Candidate', finalAnswer);
 
       // 3. Submit to backend API
-      const res = await interviewApi.submitAnswer(sessionId, currentSessionQuestionId, answerText);
+      const res = await interviewApi.submitAnswer(sessionId, currentSessionQuestionId, finalAnswer);
 
       if (res.success && res.data) {
         const aiData = res.data;
@@ -466,11 +594,10 @@ export const InterviewPage = () => {
                     questionOrder={currentQuestion.order}
                     transcript={transcript}
                     interimTranscript={interimTranscript}
-                    onStartListening={startListening}
-                    onStopListening={stopListening}
+                    onStartListening={handleStartListening}
+                    onStopListening={handleStopListening}
                     onFinishAnswer={() => {
-                      if (isListening) stopListening();
-                      const finalAnswer = transcript.trim() || interimTranscript.trim();
+                      const finalAnswer = `${transcript} ${interimTranscript}`.trim();
                       if (finalAnswer) handleSubmitAnswer(finalAnswer);
                     }}
                     onEndSession={handleEndSession}
@@ -484,11 +611,19 @@ export const InterviewPage = () => {
                     isListening={isListening}
                     transcript={transcript}
                     interimTranscript={interimTranscript}
-                    onStartListening={startListening}
-                    onStopListening={stopListening}
+                    onStartListening={handleStartListening}
+                    onStopListening={handleStopListening}
                     onSubmitAnswer={handleSubmitAnswer}
-                    onResetTranscript={resetTranscript}
-                    onChangeTranscript={setTranscript}
+                    onResetTranscript={handleResetTranscript}
+                    onChangeTranscript={handleManualTranscriptChange}
+                    speechLang={speechLang}
+                    onChangeSpeechLang={handleChangeSpeechLang}
+                    aiRefineEnabled={aiRefineEnabled}
+                    onToggleAiRefine={setAiRefineEnabled}
+                    isTranscribing={isTranscribing}
+                    speechAiVerified={speechAiVerified}
+                    hasRecordedAudio={hasRecordedAudio}
+                    onRefineWithAi={handleRefineWithAi}
                     isSubmitting={isSubmitting}
                     errorMessage={speechError}
                   />
@@ -513,8 +648,8 @@ export const InterviewPage = () => {
                     <div className="d-flex align-items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => (isListening ? stopListening() : startListening())}
-                        disabled={isSubmitting}
+                        onClick={() => (isListening ? handleStopListening() : handleStartListening())}
+                        disabled={isSubmitting || isTranscribing}
                         className={`btn btn-sm d-flex align-items-center gap-1 px-3 fw-semibold ${
                           isListening ? 'btn-danger' : 'btn-primary'
                         }`}
@@ -523,7 +658,9 @@ export const InterviewPage = () => {
                         <span>{isListening ? 'Stop Mic' : 'Start Mic'}</span>
                       </button>
                       <span className="small text-secondary text-truncate" style={{ maxWidth: '340px' }}>
-                        {transcript || interimTranscript
+                        {isTranscribing
+                          ? 'Refining technical words with AI...'
+                          : transcript || interimTranscript
                           ? `${transcript} ${interimTranscript}`.trim()
                           : isListening
                           ? 'Listening...'
@@ -536,15 +673,14 @@ export const InterviewPage = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            if (isListening) stopListening();
-                            const finalAnswer = transcript.trim() || interimTranscript.trim();
+                            const finalAnswer = `${transcript} ${interimTranscript}`.trim();
                             if (finalAnswer) handleSubmitAnswer(finalAnswer);
                           }}
-                          disabled={isSubmitting}
+                          disabled={isSubmitting || isTranscribing}
                           className="btn btn-sm btn-success d-flex align-items-center gap-1 px-3"
                         >
                           <Send size={14} />
-                          <span>{isSubmitting ? 'Evaluating...' : 'Submit'}</span>
+                          <span>{isSubmitting ? 'Evaluating...' : isTranscribing ? 'Refining...' : 'Submit'}</span>
                         </button>
                       )}
                       <button

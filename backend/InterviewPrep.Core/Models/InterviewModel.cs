@@ -85,3 +85,12 @@ public class SessionStatusModel
     public DateTime StartTime { get; set; }
     public int ElapsedMinutes { get; set; }
 }
+
+/// <summary>
+/// Result returned from AI audio transcription of a candidate's spoken answer.
+/// </summary>
+public class TranscribeAudioResultModel
+{
+    public string Transcript { get; set; } = string.Empty;
+    public bool UsedAi { get; set; }
+}

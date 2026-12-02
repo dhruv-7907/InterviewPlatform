@@ -140,6 +140,47 @@ public class InterviewController : ControllerBase
         return Ok(new { success = true, data = history });
     }
 
+    /// <summary>
+    /// POST /api/interview/transcribe — transcribes recorded candidate audio using technical interview context.
+    /// </summary>
+    [HttpPost("transcribe")]
+    [RequestSizeLimit(15 * 1024 * 1024)]
+    public async Task<IActionResult> TranscribeAudio(
+        [FromForm] IFormFile? audio,
+        [FromForm] string? questionText,
+        [FromForm] string? category,
+        [FromForm] string? roughTranscript)
+    {
+        if (audio == null || audio.Length == 0)
+        {
+            return Ok(new
+            {
+                success = true,
+                data = new TranscribeAudioResultModel
+                {
+                    Transcript = roughTranscript ?? string.Empty,
+                    UsedAi = false
+                }
+            });
+        }
+
+        if (audio.Length > 15 * 1024 * 1024)
+        {
+            return BadRequest(new { success = false, message = "Audio recording exceeds 15 MB limit." });
+        }
+
+        using var ms = new MemoryStream();
+        await audio.CopyToAsync(ms);
+        var result = await _interviewService.TranscribeAudioAsync(
+            ms.ToArray(),
+            audio.ContentType,
+            questionText,
+            category,
+            roughTranscript);
+
+        return Ok(new { success = true, data = result });
+    }
+
     // ─── Helpers ────────────────────────────────────────────────────
 
     private int GetUserId()

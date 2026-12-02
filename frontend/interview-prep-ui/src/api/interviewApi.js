@@ -39,4 +39,23 @@ export const interviewApi = {
     const res = await axiosInstance.get('/api/interview/history');
     return res.data;
   },
+
+  transcribeAudio: async (audioBlob, mimeType, questionText = '', category = '', roughTranscript = '') => {
+    const ext = mimeType?.includes('mp4')
+      ? 'mp4'
+      : mimeType?.includes('ogg')
+      ? 'ogg'
+      : 'webm';
+    const formData = new FormData();
+    formData.append('audio', audioBlob, `answer.${ext}`);
+    if (questionText) formData.append('questionText', questionText);
+    if (category) formData.append('category', category);
+    if (roughTranscript) formData.append('roughTranscript', roughTranscript);
+
+    const res = await axiosInstance.post('/api/interview/transcribe', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 8000,
+    });
+    return res.data;
+  },
 };

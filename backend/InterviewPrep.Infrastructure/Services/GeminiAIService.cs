@@ -60,7 +60,7 @@ Response JSON format:
         _httpClient = httpClient;
         _apiKey = config["Gemini:ApiKey"]
             ?? throw new InvalidOperationException("Gemini API key not configured. Add Gemini:ApiKey to appsettings.json.");
-        _model = string.IsNullOrWhiteSpace(config["Gemini:Model"]) ? "gemini-3.8-flash" : config["Gemini:Model"]!;
+        _model = string.IsNullOrWhiteSpace(config["Gemini:Model"]) ? "gemini-3.5-flash-lite" : config["Gemini:Model"]!;
         _logger = logger;
     }
 
@@ -100,7 +100,7 @@ Evaluate concept accuracy separately from English grammar, analyze exact English
         };
 
         _logger.LogInformation("Sending answer to Gemini ({Model}) for evaluation. Question #{Number}", _model, questionNumber);
-        var responseJson = await PostGenerateContentAsync(requestBody);
+        var responseJson = await PostGenerateContentAsync(requestBody, TimeSpan.FromSeconds(12));
         return ParseGeminiResponse(responseJson);
     }
 
@@ -162,34 +162,129 @@ Session Q&A Transcript:
         };
 
         _logger.LogInformation("Requesting session evaluation & English learning plan from Gemini ({Model}).", _model);
-        var responseJson = await PostGenerateContentAsync(requestBody);
+        var responseJson = await PostGenerateContentAsync(requestBody, TimeSpan.FromSeconds(20));
         return ParseSessionEvaluation(responseJson);
     }
 
-    private async Task<string> PostGenerateContentAsync(object requestBody)
+    /// <inheritdoc />
+    public async Task<string> TranscribeAudioAsync(
+        byte[] audioBytes,
+        string mimeType,
+        string? questionText = null,
+        string? category = null,
+        string? roughTranscript = null)
+    {
+        if (audioBytes.Length == 0)
+            return roughTranscript ?? string.Empty;
+
+        var normalizedMime = NormalizeAudioMimeType(mimeType);
+        var contextLines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(category))
+            contextLines.Add($"Interview Topic/Category: {category}");
+        if (!string.IsNullOrWhiteSpace(questionText))
+            contextLines.Add($"Question Asked: {questionText}");
+        if (!string.IsNullOrWhiteSpace(roughTranscript))
+            contextLines.Add($"Browser rough speech-to-text (may contain phonetic misrecognitions such as 'kaise' for 'cache'): {roughTranscript}");
+
+        var prompt = $@"
+You are an accurate speech-to-text transcriber for a Full-Stack Software Engineering (.NET, C#, ASP.NET Core, SQL Server, React, JavaScript) mock interview.
+The candidate may speak English with an Indian accent.
+
+{string.Join("\n", contextLines)}
+
+Rules:
+1. Transcribe the spoken audio in English as accurately as possible.
+2. Preserve the candidate's actual sentence structure and any real English grammar mistakes verbatim — do NOT polish or rewrite their grammar, because a separate coaching step evaluates their spoken English.
+3. Pay special attention to technical words and acronyms (for example: cache, caching, IMemoryCache, Redis, C#, .NET, ASP.NET Core, LINQ, EF Core, SQL, Dapper, JWT, CORS, async, await, API, DTO, CRUD, middleware, React, useState, useEffect, SignalR) so words like 'cache' are never misheard as 'kaise' or 'cash'.
+4. If the audio is silent or unintelligible, return an empty string.
+5. Return ONLY valid JSON in the format: {{ ""transcript"": ""..."" }}.";
+
+        var requestBody = new
+        {
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new object[]
+                    {
+                        new { text = prompt },
+                        new
+                        {
+                            inline_data = new
+                            {
+                                mime_type = normalizedMime,
+                                data = Convert.ToBase64String(audioBytes)
+                            }
+                        }
+                    }
+                }
+            },
+            generationConfig = new
+            {
+                temperature = 0.0,
+                responseMimeType = "application/json"
+            }
+        };
+
+        _logger.LogInformation("Transcribing interview answer audio via Gemini ({Bytes} bytes, {Mime}).", audioBytes.Length, normalizedMime);
+        var responseJson = await PostGenerateContentAsync(requestBody, TimeSpan.FromSeconds(8));
+        return ParseTranscriptionResponse(responseJson);
+    }
+
+    private async Task<string> PostGenerateContentAsync(object requestBody, TimeSpan? perAttemptTimeout = null)
     {
         var json = JsonSerializer.Serialize(requestBody);
-        var modelsToTry = new[] { _model, "gemini-flash-latest" }.Distinct(StringComparer.OrdinalIgnoreCase);
+        var timeout = perAttemptTimeout ?? TimeSpan.FromSeconds(12);
+        var modelsToTry = new[] { _model, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash" }
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 
         HttpResponseMessage? lastResponse = null;
+        Exception? lastException = null;
+
         foreach (var model in modelsToTry)
         {
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_apiKey}";
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
-            lastResponse = await _httpClient.PostAsync(url, content);
-            if (lastResponse.IsSuccessStatusCode)
+            using var cts = new CancellationTokenSource(timeout);
+            try
             {
-                return await lastResponse.Content.ReadAsStringAsync();
-            }
+                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                lastResponse = await _httpClient.PostAsync(url, content, cts.Token);
+                if (lastResponse.IsSuccessStatusCode)
+                {
+                    return await lastResponse.Content.ReadAsStringAsync(cts.Token);
+                }
 
-            if ((int)lastResponse.StatusCode != 404 && (int)lastResponse.StatusCode != 503)
+                var status = (int)lastResponse.StatusCode;
+                var errSnippet = await lastResponse.Content.ReadAsStringAsync(cts.Token);
+                _logger.LogWarning("Gemini model {Model} returned {Status}: {Error}", model, status,
+                    errSnippet.Length > 300 ? errSnippet[..300] : errSnippet);
+
+                // Fallback to next model on transient/quota/not-found errors
+                if (status != 404 && status != 429 && status != 503 && status != 500 && status != 408)
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException ex)
             {
-                break;
+                lastException = ex;
+                _logger.LogWarning("Gemini model {Model} timed out after {Seconds}s; trying next fallback.", model, timeout.TotalSeconds);
+            }
+            catch (HttpRequestException ex)
+            {
+                lastException = ex;
+                _logger.LogWarning(ex, "Gemini model {Model} HTTP error; trying next fallback.", model);
             }
         }
 
-        lastResponse!.EnsureSuccessStatusCode();
-        return string.Empty;
+        if (lastResponse != null)
+        {
+            lastResponse.EnsureSuccessStatusCode();
+        }
+
+        throw lastException ?? new HttpRequestException("All configured Gemini models failed.");
     }
 
     // ─── Private Parsers ────────────────────────────────────────────
@@ -274,5 +369,49 @@ Session Q&A Transcript:
             SummaryFeedback      = root.TryGetProperty("summaryFeedback", out var sf)       ? sf.GetString() ?? "" : "",
             EnglishLearningPlan  = learningPlan.Where(x => !string.IsNullOrWhiteSpace(x.Topic)).ToList()
         };
+    }
+
+    private static string NormalizeAudioMimeType(string? mimeType)
+    {
+        if (string.IsNullOrWhiteSpace(mimeType))
+            return "audio/webm";
+
+        var baseMime = mimeType.Split(';')[0].Trim().ToLowerInvariant();
+        return baseMime switch
+        {
+            "audio/webm" or "video/webm" => "audio/webm",
+            "audio/ogg" => "audio/ogg",
+            "audio/mp4" or "audio/m4a" or "audio/aac" => "audio/mp4",
+            "audio/mpeg" or "audio/mp3" => "audio/mp3",
+            "audio/wav" or "audio/wave" or "audio/x-wav" => "audio/wav",
+            _ => "audio/webm"
+        };
+    }
+
+    private static string ParseTranscriptionResponse(string rawJson)
+    {
+        using var doc = JsonDocument.Parse(rawJson);
+        var text = doc.RootElement
+            .GetProperty("candidates")[0]
+            .GetProperty("content")
+            .GetProperty("parts")[0]
+            .GetProperty("text")
+            .GetString() ?? "{}";
+
+        try
+        {
+            using var inner = JsonDocument.Parse(text);
+            if (inner.RootElement.TryGetProperty("transcript", out var t))
+            {
+                return t.GetString()?.Trim() ?? string.Empty;
+            }
+        }
+        catch (JsonException)
+        {
+            // If Gemini returned plain text instead of JSON, trim and return it cleanly
+            return text.Trim();
+        }
+
+        return string.Empty;
     }
 }

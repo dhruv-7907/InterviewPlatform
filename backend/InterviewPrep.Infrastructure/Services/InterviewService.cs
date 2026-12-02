@@ -426,6 +426,44 @@ public class InterviewService : IInterviewService
     public async Task<IEnumerable<InterviewSession>> GetHistoryAsync(int userId)
         => await _interviewRepo.GetSessionHistoryAsync(userId);
 
+    /// <inheritdoc />
+    public async Task<TranscribeAudioResultModel> TranscribeAudioAsync(
+        byte[] audioBytes,
+        string mimeType,
+        string? questionText = null,
+        string? category = null,
+        string? roughTranscript = null)
+    {
+        try
+        {
+            var transcript = await _aiService.TranscribeAudioAsync(
+                audioBytes,
+                mimeType,
+                questionText,
+                category,
+                roughTranscript);
+
+            if (!string.IsNullOrWhiteSpace(transcript))
+            {
+                return new TranscribeAudioResultModel
+                {
+                    Transcript = transcript,
+                    UsedAi = true
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "AI audio transcription failed; keeping browser speech transcript.");
+        }
+
+        return new TranscribeAudioResultModel
+        {
+            Transcript = roughTranscript ?? string.Empty,
+            UsedAi = false
+        };
+    }
+
     // ─── Private Helpers ────────────────────────────────────────────
 
     private static decimal CalculateAvgScore(List<SessionQuestion> questions)

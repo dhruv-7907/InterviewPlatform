@@ -25,4 +25,14 @@ public interface IAIService
     Task<EvaluationModel> GenerateSessionEvaluationAsync(
         List<SessionQuestionEvalInput> qaPairs,
         string category);
+
+    /// <summary>
+    /// Transcribes spoken interview audio verbatim using question and technical domain context.
+    /// </summary>
+    Task<string> TranscribeAudioAsync(
+        byte[] audioBytes,
+        string mimeType,
+        string? questionText = null,
+        string? category = null,
+        string? roughTranscript = null);
 }

@@ -12,4 +12,10 @@ public interface IInterviewService
     Task<EvaluationModel> EndSessionAsync(int sessionId);
     Task<SessionStatusModel> GetSessionStatusAsync(int sessionId);
     Task<IEnumerable<InterviewPrep.Core.Entities.InterviewSession>> GetHistoryAsync(int userId);
+    Task<TranscribeAudioResultModel> TranscribeAudioAsync(
+        byte[] audioBytes,
+        string mimeType,
+        string? questionText = null,
+        string? category = null,
+        string? roughTranscript = null);
 }
